@@ -74,7 +74,10 @@ async def run_viewport(browser, base, label, width, height):
 
     async def block(route):
         url = route.request.url
-        if url.startswith(base):
+        if url == base + 'config.js':
+            # These checks cover the FormSubmit fallback, so force an empty endpoint whatever config.js holds.
+            await route.fulfill(status=200, content_type='text/javascript', body='window.ROC_ENDPOINT = "";')
+        elif url.startswith(base):
             await route.continue_()
         elif FONT_DIR and url.startswith('https://fonts.googleapis.com/css2'):
             await route.fulfill(status=200, content_type='text/css', body=FONT_CSS)
