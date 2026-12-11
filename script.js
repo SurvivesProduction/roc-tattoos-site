@@ -105,13 +105,138 @@ drop.addEventListener('drop', (e) => {
   showFiles();
 });
 
-/* ---- Submit: fill hidden fields, block oversize uploads ---- */
+/* ---- Submit ----
+ * If config.js sets ROC_ENDPOINT (Apps Script /exec URL): send JSON (text/plain, no CORS preflight)
+ * with downscaled photos -> Sheet row + Drive folder + email to the shop.
+ * If it is empty: plain multipart POST to FormSubmit (emails the shop, 10 MB attachment cap).
+ */
 const form = $('#booking');
+const submitBtn = $('#submit-btn');
+const submitError = $('#submit-error');
 $('#f-next').value = new URL('thanks.html', location.href).href;
+
+const MAX_EDGE = 1600;          // longest side after downscaling
+const JPEG_QUALITY = 0.82;
+const MAX_RAW_UNCONVERTED = 4 * 1024 * 1024; // HEIC etc. sent as-is only if <= 4 MB
+const MAX_PAYLOAD = 20 * 1024 * 1024;        // total base64 photo data cap
+
+function endpoint() { return (window.ROC_ENDPOINT || '').trim(); }
+
+function newId() {
+  return 'roc-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+}
+
+function readAsBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(',')[1] || '');
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+}
+
+async function downscale(file) {
+  // Returns {name, type, data} or null when the browser can't decode the image.
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, MAX_EDGE / Math.max(bmp.width, bmp.height));
+    const w = Math.max(1, Math.round(bmp.width * scale));
+    const h = Math.max(1, Math.round(bmp.height * scale));
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    c.getContext('2d').drawImage(bmp, 0, 0, w, h);
+    if (bmp.close) bmp.close();
+    const blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', JPEG_QUALITY));
+    if (!blob) return null;
+    return { name: file.name.replace(/\.[^.]+$/, '') + '.jpg', type: 'image/jpeg', data: await readAsBase64(blob) };
+  } catch (err) {
+    return null;
+  }
+}
+
+async function collectPhotos() {
+  const photos = [];
+  const skipped = [];
+  let total = 0;
+  for (const f of Array.from(fileInput.files)) {
+    let p = await downscale(f);
+    if (!p) {
+      if (f.size <= MAX_RAW_UNCONVERTED) {
+        p = { name: f.name, type: f.type || 'application/octet-stream', data: await readAsBase64(f) };
+      } else {
+        skipped.push(f.name);
+        continue;
+      }
+    }
+    if (total + p.data.length > MAX_PAYLOAD) { skipped.push(f.name); continue; }
+    total += p.data.length;
+    photos.push(p);
+  }
+  return { photos, skipped };
+}
+
+function field(name) {
+  const el = form.elements[name];
+  return el ? String(el.value || '').trim() : '';
+}
+
+function setSending(on) {
+  submitBtn.disabled = on;
+  submitBtn.textContent = on ? 'Sending…' : 'Request my session';
+}
+
+async function sendToScript(url) {
+  setSending(true);
+  submitError.textContent = '';
+  try {
+    const { photos, skipped } = await collectPhotos();
+    if (skipped.length) {
+      fileError.textContent = 'Couldn\'t attach: ' + skipped.join(', ') + ' (too large or unsupported). We\'ll ask for them by text.';
+    }
+    if (!form.dataset.submissionId) form.dataset.submissionId = newId();
+    const payload = {
+      submission_id: form.dataset.submissionId,
+      submitted_at: new Date().toISOString(),
+      name: field('name'),
+      phone: field('phone'),
+      artist: $('#f-artist').value,
+      session: $('#f-session').value,
+      estimate: $('#f-estimate').value,
+      discount: $('#f-discount').value,
+      preferred_days: $('#f-days').value,
+      placement: field('placement'),
+      size: field('size'),
+      budget: field('budget'),
+      idea: field('idea'),
+      page_url: location.href,
+      photos,
+    };
+    const res = await fetch(url, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    });
+    let out = null;
+    try { out = await res.json(); } catch (err) { out = null; }
+    if (!res.ok || !out || out.ok !== true) throw new Error((out && out.error) || ('HTTP ' + res.status));
+    location.href = new URL('thanks.html', location.href).href;
+  } catch (err) {
+    submitError.textContent = 'Sorry, your request didn\'t go through. Please try again, or call or text us at (860) 942-7925.';
+    setSending(false);
+  }
+}
 
 form.addEventListener('submit', (e) => {
   render();
   $('#f-days').value = Array.from(form.querySelectorAll('input[name="day"]:checked')).map((i) => i.value).join(', ');
+  const url = endpoint();
+  if (url) {
+    e.preventDefault();
+    if (submitBtn.disabled) return;
+    sendToScript(url);
+    return;
+  }
+  // FormSubmit fallback: keep the 10 MB attachment cap.
   if (totalBytes() > MAX_UPLOAD_BYTES) {
     e.preventDefault();
     showFiles();

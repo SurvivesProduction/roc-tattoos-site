@@ -25,7 +25,7 @@
   "foundingDate": "2014",
   "image": "img/logo.png",
   "telephone": "+1-860-942-7925",
-  "email": "theshop@roctattoos.com",
+  "email": "roc_tattoos@hotmail.com",
   "address": {
     "@type": "PostalAddress",
     "streetAddress": "157 Boston Post Rd, Suite #4",
@@ -116,7 +116,7 @@
     </div>
   </div>
 
-  <form id="booking" class="book-form" action="https://formsubmit.co/theshop@roctattoos.com" method="POST" enctype="multipart/form-data">
+  <form id="booking" class="book-form" action="https://formsubmit.co/roc_tattoos@hotmail.com" method="POST" enctype="multipart/form-data">
     <input type="hidden" name="_subject" value="New session request — Roc Tattoos website">
     <input type="hidden" name="_template" value="table">
     <input type="hidden" name="_next" id="f-next" value="">
@@ -192,7 +192,8 @@
       </div>
     </fieldset>
 
-    <button type="submit" class="btn btn-gold submit">Request my session</button>
+    <button type="submit" class="btn btn-gold submit" id="submit-btn">Request my session</button>
+    <p class="form-error" id="submit-error" role="alert"></p>
   </form>
 </section>
 
@@ -201,7 +202,7 @@
     <div><h2>Visit</h2><p>157 Boston Post Rd, Suite #4<br>North Windham, CT 06256</p><p style="margin-top: 8px"><a href="https://maps.google.com/?q=157+Boston+Post+Rd+Suite+4+North+Windham+CT+06256">Get directions →</a></p></div>
     <!-- TODO: replace with real shop hours once J-Rock confirms them -->
     <div><h2>Hours</h2><p class="muted">Call or message us for current hours</p></div>
-    <div><h2>Contact</h2><p><a href="tel:+18609427925">(860) 942-7925</a><br><a href="mailto:theshop@roctattoos.com">theshop@roctattoos.com</a></p></div>
+    <div><h2>Contact</h2><p><a href="tel:+18609427925">(860) 942-7925</a><br><a href="mailto:roc_tattoos@hotmail.com">roc_tattoos@hotmail.com</a></p></div>
   </div>
 </section>
 </main>
@@ -211,8 +212,10 @@
     <span class="mark"><img src="img/monogram.png" alt="" width="27" height="40">© Roc Tattoos LLC · Est. 2014</span>
     <a href="https://www.facebook.com/roctattoosllc">Facebook</a>
   </div>
+  <p class="credit">Website built &amp; managed by <a href="https://survivesproduction.com">SurvivesProduction.com</a></p>
 </footer>
 
+<script src="config.js"></script>
 <script src="script.js"></script>
 </body>
 </html>

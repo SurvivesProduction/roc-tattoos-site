@@ -8,11 +8,14 @@ One-page site for **Roc Tattoos LLC**, a licensed tattoo shop at 157 Boston Post
 |---|---|
 | `index.html` | The whole site: header, hero logo, The Work gallery, The Artists, Book a Session form, Visit/Hours/Contact, footer |
 | `styles.css` | All styling (colors are CSS variables at the top) |
-| `script.js` | Live price estimate, artist/session pickers, photo drag-and-drop, form submit helpers |
+| `config.js` | One line: the Apps Script web-app URL (`ROC_ENDPOINT`) |
+| `script.js` | Live price estimate, artist/session pickers, photo drag-and-drop, form submit (Apps Script or FormSubmit) |
+| `apps-script/` | Google Apps Script backend (`Code.gs`, `appsscript.json`, `SETUP.md`) |
 | `thanks.html` | Page shown after a booking request is sent |
 | `404.html` | Not-found page |
 | `img/` | Logo, monogram, favicons, gallery photos |
-| `tests/smoke.py` | Playwright smoke test (layout, images, estimate math, form payload) |
+| `tests/smoke.py` | Playwright smoke test (layout, images, estimate math, both form paths) |
+| `tests/test_code_gs.js` | Node test of `Code.gs` with stubbed Google services |
 
 ## Changing prices, minimum or discount
 
@@ -26,13 +29,20 @@ One-page site for **Roc Tattoos LLC**, a licensed tattoo shop at 157 Boston Post
 
 Shop hours are still a placeholder ("Call or message us for current hours"). Search `index.html` for `TODO`.
 
-## Booking form (FormSubmit)
+## Booking form
 
-The form posts to `https://formsubmit.co/theshop@roctattoos.com`. Each request arrives as an email with the reference photos attached.
+**Primary: Google Apps Script → Sheet + Drive + email.** When `config.js` has `window.ROC_ENDPOINT` set to the Apps Script `/exec` URL, the form sends one JSON request (Content-Type `text/plain`, so no CORS preflight). Each request:
+- adds a row to the **Requests** tab of the "Roc Tattoos — Booking Requests" Google Sheet (running list),
+- saves the reference photos to a Drive folder ("Roc Tattoos — Reference photos", one subfolder per request),
+- emails **roc_tattoos@hotmail.com** with every field and the photos attached (or a folder link if over 20 MB). It emails nobody else.
 
-- **One-time activation:** the first real submission sends an activation email to theshop@roctattoos.com. Someone has to click the link in it once, or no requests will be delivered.
-- **10 MB cap:** FormSubmit only accepts attachments up to 10 MB total. The form blocks bigger uploads and tells the customer.
-- After sending, the customer lands on `thanks.html`.
+Photos are downscaled in the browser to 1600 px JPEG before sending. A `submission_id` stops double rows if someone retries. Backend code and setup: `apps-script/Code.gs`, `apps-script/SETUP.md`.
+
+**Fallback: FormSubmit (until `ROC_ENDPOINT` is set).** With `ROC_ENDPOINT` empty, the form posts multipart to `https://formsubmit.co/roc_tattoos@hotmail.com`.
+- One-time activation: the first submission sends an activation email to roc_tattoos@hotmail.com, which must be clicked once.
+- 10 MB attachment cap: the form blocks bigger uploads and tells the customer.
+
+Either way, the customer lands on `thanks.html` afterwards.
 
 ## Custom domain
 
@@ -42,6 +52,7 @@ The site starts at `https://survivesproduction.github.io/roc-tattoos-site/`. To 
 
 ```
 python3 -I tests/smoke.py
+node tests/test_code_gs.js
 ```
 
-The test serves the folder locally and blocks outside requests. It checks desktop and phone layouts, images, every estimate combination and the multipart form payload. Screenshots go to `../roc-site-shots/`.
+The test serves the folder locally and blocks outside requests. It checks desktop and phone layouts, images, every estimate combination, the FormSubmit fallback payload, and the Apps Script path (JSON payload, downscaled photo, success and error handling). The Node test checks the Sheet row, formula-injection guard, duplicate handling and that the only email goes to roc_tattoos@hotmail.com. Screenshots go to `../roc-site-shots/`.

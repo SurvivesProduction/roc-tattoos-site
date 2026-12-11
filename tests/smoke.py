@@ -85,7 +85,7 @@ async def run_viewport(browser, base, label, width, height):
             await route.abort()
 
     async def formsubmit(route):
-        posts.append({'body': route.request.post_data_buffer or b'', 'headers': route.request.headers})
+        posts.append({'body': route.request.post_data_buffer or b'', 'headers': route.request.headers, 'url': route.request.url})
         await route.fulfill(status=200, content_type='text/html', body='<p>ok</p>')
 
     await page.route('**/*', block)
@@ -156,6 +156,8 @@ async def run_viewport(browser, base, label, width, height):
             await page.click('button[type=submit]')
         await page.wait_for_timeout(300)
         check('form: submit sends one POST to FormSubmit', len(posts) == 1, f'posts={len(posts)}')
+        check('form: fallback (no ROC_ENDPOINT) posts to formsubmit.co/roc_tattoos@hotmail.com',
+              bool(posts) and posts[0]['url'] == 'https://formsubmit.co/roc_tattoos@hotmail.com', posts[0]['url'] if posts else '')
         if posts:
             body = posts[0]['body']
             ctype = posts[0]['headers'].get('content-type', '')
@@ -185,23 +187,155 @@ async def other_pages(browser, base):
     ctx = await browser.new_context(viewport={'width': 1440, 'height': 900})
     page = await ctx.new_page()
     await page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(base) else r.abort())
-    for p in ['thanks.html', '404.html']:
+    for p in ['index.html', 'thanks.html', '404.html']:
         errs = []
         page.on('pageerror', lambda e: errs.append(str(e)))
         await page.goto(base + p)
+        await page.evaluate("document.querySelectorAll('img').forEach(i => i.loading = 'eager')")
+        await page.wait_for_function("Array.from(document.images).every(i => i.complete)", timeout=10000)
         ok = await page.evaluate("Array.from(document.images).every(i => i.complete && i.naturalWidth > 0)")
         css = await page.evaluate("getComputedStyle(document.body).backgroundColor")
         check(f'{p}: loads styled with images', ok and css == 'rgb(13, 12, 10)' and not errs, f'imgs={ok} bg={css}')
+        credit = await page.evaluate("(() => { const a = document.querySelector('footer .credit a'); return a ? a.href : ''; })()")
+        check(f'{p}: SurvivesProduction credit link in footer', credit.startswith('https://survivesproduction.com'), credit)
     await ctx.close()
 
 
+FAKE_EXEC = 'https://script.google.com/macros/s/TEST/exec'
+
+
+def big_jpeg():
+    """A 3000x2000 JPEG so the client-side downscale is exercised."""
+    from io import BytesIO
+    try:
+        from PIL import Image
+    except ImportError:
+        return None
+    buf = BytesIO()
+    Image.new('RGB', (3000, 2000), (120, 60, 30)).save(buf, 'JPEG', quality=90)
+    return buf.getvalue()
+
+
+async def apps_script_flow(browser, base):
+    import base64
+    import json
+    from io import BytesIO
+    for mode in ('ok', 'fail'):
+        ctx = await browser.new_context(viewport={'width': 1440, 'height': 900})
+        page = await ctx.new_page()
+        errors = []
+        page.on('pageerror', lambda e: errors.append(str(e)))
+        calls = []
+
+        async def block(route):
+            url = route.request.url
+            if url == base + 'config.js':
+                await route.fulfill(status=200, content_type='text/javascript',
+                                    body=f'window.ROC_ENDPOINT = "{FAKE_EXEC}";')
+            elif url.startswith(base):
+                await route.continue_()
+            else:
+                await route.abort()
+
+        async def script(route):
+            calls.append({'body': route.request.post_data or '', 'headers': route.request.headers,
+                          'method': route.request.method})
+            if mode == 'ok':
+                await route.fulfill(status=200, content_type='application/json', body='{"ok":true,"id":"x"}')
+            else:
+                await route.fulfill(status=500, content_type='text/plain', body='boom')
+
+        await page.route('**/*', block)
+        await page.route('https://script.google.com/**', script)
+        await page.route('https://formsubmit.co/**', lambda r: (calls.append({'formsubmit': True}), r.abort())[1])
+        await page.goto(base + 'index.html')
+        await page.fill('input[name=name]', 'Script Tester')
+        await page.fill('input[name=phone]', '860-555-0199')
+        await page.fill('input[name=placement]', 'Forearm')
+        await page.fill('textarea[name=idea]', 'Snake and peony, black and grey')
+        await set_state(page, 'Alex', 'Half', True)
+        await page.check('input[name=day][value=Mon]')
+        await page.check('input[name=day][value=Fri]')
+        img = big_jpeg()
+        files = [{'name': 'big.jpg', 'mimeType': 'image/jpeg', 'buffer': img}] if img else SAMPLE
+        await page.set_input_files('#references', files=files)
+
+        if mode == 'ok':
+            async with page.expect_navigation(url='**/thanks.html', timeout=15000):
+                await page.click('#submit-btn')
+            check('apps script: one POST to the /exec URL, no FormSubmit',
+                  len(calls) == 1 and 'formsubmit' not in calls[0] and calls[0]['method'] == 'POST', str(len(calls)))
+            c = calls[0] if calls else {'body': '', 'headers': {}}
+            check('apps script: Content-Type is text/plain (no CORS preflight)',
+                  c['headers'].get('content-type', '').startswith('text/plain'), c['headers'].get('content-type', ''))
+            try:
+                p = json.loads(c['body'])
+            except Exception:
+                p = {}
+            want = {'name': 'Script Tester', 'phone': '860-555-0199', 'artist': 'Alex Night', 'session': 'Half Day',
+                    'estimate': '$540 – $810', 'preferred_days': 'Mon, Fri', 'placement': 'Forearm',
+                    'idea': 'Snake and peony, black and grey'}
+            missing = [k for k, v in want.items() if p.get(k) != v]
+            for k in ('submission_id', 'submitted_at', 'discount', 'size', 'budget', 'page_url'):
+                if not p.get(k):
+                    missing.append(k)
+            check('apps script: JSON payload has every field', not missing, 'bad/missing: ' + ', '.join(missing))
+            ok_img = False
+            detail = 'no photos'
+            if p.get('photos'):
+                raw = base64.b64decode(p['photos'][0]['data'])
+                try:
+                    from PIL import Image
+                    im = Image.open(BytesIO(raw))
+                    ok_img = im.format == 'JPEG' and max(im.size) <= 1600
+                    detail = f'{im.format} {im.size}'
+                except ImportError:
+                    ok_img = raw[:2] == b'\xff\xd8'
+                    detail = 'jpeg magic only'
+            check('apps script: photo is base64 JPEG, downscaled to <= 1600px', ok_img, detail)
+            check('apps script: success goes to thanks.html', page.url.endswith('thanks.html'), page.url)
+        else:
+            await page.click('#submit-btn')
+            await page.wait_for_function("document.getElementById('submit-error').textContent.length > 0", timeout=15000)
+            err = (await page.text_content('#submit-error')).strip()
+            disabled = await page.evaluate("document.getElementById('submit-btn').disabled")
+            label = (await page.text_content('#submit-btn')).strip()
+            name_kept = await page.input_value('input[name=name]')
+            check('apps script: server error shows inline message with phone',
+                  '(860) 942-7925' in err and page.url.endswith('index.html'), err)
+            check('apps script: button re-enabled + data kept after error',
+                  not disabled and label == 'Request my session' and name_kept == 'Script Tester',
+                  f'disabled={disabled} label={label!r} name={name_kept!r}')
+        check(f'apps script ({mode}): no page errors', not errors, ' | '.join(errors)[:300])
+        await ctx.close()
+
+
+def email_check():
+    bad = []
+    for dp, dns, fns in os.walk(ROOT):
+        if '.git' in dp.split(os.sep):
+            continue
+        for fn in fns:
+            if fn.endswith(('.html', '.js', '.css', '.md', '.gs', '.json')):
+                with open(os.path.join(dp, fn), encoding='utf-8', errors='ignore') as f:
+                    if 'theshop@' in f.read():
+                        bad.append(fn)
+    check('site: no theshop@ address left anywhere', not bad, ', '.join(bad))
+    with open(os.path.join(ROOT, 'index.html'), encoding='utf-8') as f:
+        h = f.read()
+    check('site: contact strip + JSON-LD use roc_tattoos@hotmail.com',
+          'mailto:roc_tattoos@hotmail.com' in h and '"email": "roc_tattoos@hotmail.com"' in h)
+
+
 async def main():
+    email_check()
     httpd, base = serve()
     async with async_playwright() as p:
         browser = await p.chromium.launch(executable_path=CHROME)
         await run_viewport(browser, base, 'desktop', 1440, 900)
         await run_viewport(browser, base, 'phone', 390, 844)
         await other_pages(browser, base)
+        await apps_script_flow(browser, base)
         await browser.close()
     httpd.shutdown()
     failed = [r for r in results if not r[1]]

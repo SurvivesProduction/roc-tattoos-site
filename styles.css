@@ -169,6 +169,8 @@ input, select, textarea, button { font: inherit; }
 .site-footer .wrap { padding-top: 28px; padding-bottom: 28px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; font-size: 13px; color: var(--text-3); }
 .site-footer .mark { display: flex; align-items: center; gap: 12px; }
 .site-footer img { height: 40px; width: auto; display: block; }
+.site-footer .credit { margin: 0; padding: 0 24px 22px; text-align: center; font-size: 13px; color: #A89F8C; }
+.site-footer .credit a { color: var(--gold, #D4AF5A); }
 
 /* Simple pages (thanks / 404) */
 .simple { min-height: 70vh; display: flex; align-items: center; }
