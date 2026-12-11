@@ -30,13 +30,25 @@ FONT_CSS = (
     "@font-face{font-family:'Archivo';font-weight:100 900;src:url(https://localfonts.test/Archivo.ttf)}"
 )
 
+# All 24 combos, worked out by hand from the price list (NOT generated from script.js):
+# Jeremy $200/h, Selene $150/h, Alex $150/h, Match $150-$200/h; Hour = 1 h, Half = 4-6 h, Full = 8-12 h;
+# discount = 10% off (veterans / college students).
 ESTIMATES = [
     # (artist, session, discount, expected estimate)
-    ('Jeremy', 'Half', False, '$800 – $1,200'),
-    ('Selene', 'Full', True, '$1,080 – $1,620'),
-    ('Match', 'Hour', False, '$150 – $200 / hr'),
-    ('Alex', 'Half', True, '$540 – $810'),
+    ('Jeremy', 'Hour', False, '$200 / hr'), ('Jeremy', 'Hour', True, '$180 / hr'),
+    ('Jeremy', 'Half', False, '$800 – $1,200'), ('Jeremy', 'Half', True, '$720 – $1,080'),
+    ('Jeremy', 'Full', False, '$1,600 – $2,400'), ('Jeremy', 'Full', True, '$1,440 – $2,160'),
+    ('Selene', 'Hour', False, '$150 / hr'), ('Selene', 'Hour', True, '$135 / hr'),
+    ('Selene', 'Half', False, '$600 – $900'), ('Selene', 'Half', True, '$540 – $810'),
+    ('Selene', 'Full', False, '$1,200 – $1,800'), ('Selene', 'Full', True, '$1,080 – $1,620'),
+    ('Alex', 'Hour', False, '$150 / hr'), ('Alex', 'Hour', True, '$135 / hr'),
+    ('Alex', 'Half', False, '$600 – $900'), ('Alex', 'Half', True, '$540 – $810'),
+    ('Alex', 'Full', False, '$1,200 – $1,800'), ('Alex', 'Full', True, '$1,080 – $1,620'),
+    ('Match', 'Hour', False, '$150 – $200 / hr'), ('Match', 'Hour', True, '$135 – $180 / hr'),
+    ('Match', 'Half', False, '$600 – $1,200'), ('Match', 'Half', True, '$540 – $1,080'),
+    ('Match', 'Full', False, '$1,200 – $2,400'), ('Match', 'Full', True, '$1,080 – $2,160'),
 ]
+DEAD_PROXY = {'server': 'http://127.0.0.1:9', 'bypass': '127.0.0.1,localhost'}  # nothing but the local test server is reachable
 
 results = []
 
@@ -111,7 +123,7 @@ async def run_viewport(browser, base, label, width, height):
     for artist, session, disc, want in ESTIMATES:
         got = await set_state(page, artist, session, disc)
         check(f'{label}: estimate {artist}/{session}/{"disc" if disc else "no"} = {want}', got == want, f'got {got!r}')
-    pressed = await page.get_attribute('.pick[data-artist="Alex"]', 'aria-pressed')
+    pressed = await page.get_attribute(f'.pick[data-artist="{ESTIMATES[-1][0]}"]', 'aria-pressed')
     check(f'{label}: aria-pressed follows selection', pressed == 'true', f'aria-pressed={pressed}')
 
     # Back to defaults for the screenshot
@@ -257,8 +269,10 @@ async def apps_script_flow(browser, base):
         await page.fill('input[name=placement]', 'Forearm')
         await page.fill('textarea[name=idea]', 'Snake and peony, black and grey')
         await set_state(page, 'Alex', 'Half', True)
-        await page.check('input[name=day][value=Mon]')
-        await page.check('input[name=day][value=Fri]')
+        for d in ('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'):
+            await page.check(f'input[name=day][value={d}]')
+        await page.select_option('select[name=size]', label='Half sleeve / large piece')
+        await page.select_option('select[name=budget]', label='$1,000 – $2,500')
         img = big_jpeg()
         files = [{'name': 'big.jpg', 'mimeType': 'image/jpeg', 'buffer': img}] if img else SAMPLE
         await page.set_input_files('#references', files=files)
@@ -276,13 +290,17 @@ async def apps_script_flow(browser, base):
             except Exception:
                 p = {}
             want = {'name': 'Script Tester', 'phone': '860-555-0199', 'artist': 'Alex Night', 'session': 'Half Day',
-                    'estimate': '$540 – $810', 'preferred_days': 'Mon, Fri', 'placement': 'Forearm',
-                    'idea': 'Snake and peony, black and grey'}
-            missing = [k for k, v in want.items() if p.get(k) != v]
-            for k in ('submission_id', 'submitted_at', 'discount', 'size', 'budget', 'page_url'):
+                    'estimate': '$540 – $810', 'discount': 'Yes — veteran / college student (10%)',
+                    'preferred_days': 'Mon, Tue, Wed, Thu, Fri, Sat, Sun', 'placement': 'Forearm',
+                    'size': 'Half sleeve / large piece', 'budget': '$1,000 – $2,500',
+                    'idea': 'Snake and peony, black and grey', '_honey': ''}
+            missing = [f'{k}={p.get(k)!r}' for k, v in want.items() if p.get(k) != v]
+            for k in ('submission_id', 'submitted_at', 'page_url'):
                 if not p.get(k):
                     missing.append(k)
-            check('apps script: JSON payload has every field', not missing, 'bad/missing: ' + ', '.join(missing))
+            if not isinstance(p.get('elapsed_ms'), int) or p.get('elapsed_ms') < 0:
+                missing.append(f"elapsed_ms={p.get('elapsed_ms')!r}")
+            check('apps script: JSON payload has every field with the exact values', not missing, 'bad/missing: ' + ', '.join(missing))
             ok_img = False
             detail = 'no photos'
             if p.get('photos'):
@@ -313,6 +331,123 @@ async def apps_script_flow(browser, base):
         await ctx.close()
 
 
+def site_file(rel):
+    rel = rel.split('?')[0].split('#')[0] or 'index.html'
+    if rel.endswith('/'):
+        rel += 'index.html'
+    fp = os.path.normpath(os.path.join(ROOT, rel))
+    return fp if fp.startswith(ROOT) and os.path.isfile(fp) else None
+
+
+async def not_found_pages(browser):
+    """GitHub Pages serves 404.html for any missing path: check it styles itself and links home
+    both under the project path (github.io/roc-tattoos-site/) and at a domain root (roctattoos.com/)."""
+    for prefix in ('https://survivesproduction.github.io/roc-tattoos-site/', 'https://roctattoos.com/'):
+        ctx = await browser.new_context(viewport={'width': 1440, 'height': 900})
+        page = await ctx.new_page()
+
+        def make_handler(prefix):
+            async def handler(route):
+                await serve_under(route, prefix)
+            return handler
+
+        async def serve_under(route, prefix):
+            url = route.request.url
+            if url.startswith(prefix):
+                fp = site_file(url[len(prefix):])
+                if fp:
+                    await route.fulfill(path=fp)
+                else:
+                    await route.fulfill(status=404, path=os.path.join(ROOT, '404.html'), content_type='text/html')
+            else:
+                await route.abort()
+        await page.route('**/*', make_handler(prefix))
+        await page.goto(prefix + 'does/not/exist')
+        await page.wait_for_function("Array.from(document.images).every(i => i.complete)", timeout=10000)
+        imgs = await page.evaluate("Array.from(document.images).every(i => i.naturalWidth > 0)")
+        bg = await page.evaluate("getComputedStyle(document.body).backgroundColor")
+        home = await page.evaluate("(() => { const a = Array.from(document.querySelectorAll('main a')).find(x => /homepage/i.test(x.textContent)); return a ? a.href : ''; })()")
+        where = 'github.io subpath' if 'github.io' in prefix else 'domain root'
+        check(f'404 ({where}): styled + images load', imgs and bg == 'rgb(13, 12, 10)', f'imgs={imgs} bg={bg}')
+        check(f'404 ({where}): homepage link points at the site', home == prefix + 'index.html', home)
+        await ctx.close()
+
+
+async def back_button_after_booking(base):
+    """Real browsers restore the page from the back/forward cache: the form must be usable again."""
+    import json
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(executable_path=CHROME, proxy=DEAD_PROXY,
+                                          ignore_default_args=['--disable-back-forward-cache'])
+        ctx = await browser.new_context(viewport={'width': 1440, 'height': 900})
+        page = await ctx.new_page()
+        posts = []
+
+        async def block(route):
+            url = route.request.url
+            if url == base + 'config.js':
+                await route.fulfill(status=200, content_type='text/javascript', body=f'window.ROC_ENDPOINT = "{FAKE_EXEC}";')
+            elif url.startswith(base):
+                await route.continue_()
+            else:
+                await route.abort()
+
+        async def script(route):
+            posts.append(json.loads(route.request.post_data or '{}'))
+            await route.fulfill(status=200, content_type='application/json', body='{"ok":true,"id":"x"}')
+        await page.route('**/*', block)
+        await page.route('https://script.google.com/**', script)
+        await page.goto(base + 'index.html')
+        await page.evaluate('window.__sameDoc = 1')
+        await page.fill('input[name=name]', 'First Person')
+        await page.fill('input[name=phone]', '860-555-0101')
+        await page.fill('textarea[name=idea]', 'Rose')
+        async with page.expect_navigation(url='**/thanks.html', timeout=15000):
+            await page.click('#submit-btn')
+        await page.go_back(wait_until='commit')
+        await page.wait_for_timeout(1000)
+        restored = await page.evaluate('window.__sameDoc === 1')
+        st = await page.evaluate("[document.getElementById('submit-btn').disabled, document.getElementById('submit-btn').textContent.trim(), document.getElementById('booking').dataset.submissionId || '']")
+        check('back button: page came back from the back/forward cache (test is meaningful)', restored, str(restored))
+        check('back button: submit button usable again', st[0] is False and st[1] == 'Request my session', str(st))
+        await page.fill('input[name=name]', 'Second Person')
+        async with page.expect_navigation(url='**/thanks.html', timeout=15000):
+            await page.click('#submit-btn')
+        ids = [x.get('submission_id') for x in posts]
+        check('back button: second request is sent with a new submission id', len(posts) == 2 and ids[0] != ids[1], str(ids))
+        await browser.close()
+
+
+async def honeypot(browser, base):
+    ctx = await browser.new_context(viewport={'width': 1440, 'height': 900})
+    page = await ctx.new_page()
+    posts = []
+
+    async def block(route):
+        url = route.request.url
+        if url == base + 'config.js':
+            await route.fulfill(status=200, content_type='text/javascript', body=f'window.ROC_ENDPOINT = "{FAKE_EXEC}";')
+        elif url.startswith(base):
+            await route.continue_()
+        else:
+            await route.abort()
+
+    async def script(route):
+        posts.append(route.request.post_data or '')
+        await route.fulfill(status=200, content_type='application/json', body='{"ok":true}')
+    await page.route('**/*', block)
+    await page.route('https://script.google.com/**', script)
+    await page.goto(base + 'index.html')
+    await page.fill('input[name=name]', 'Bot')
+    await page.fill('input[name=phone]', '860-555-0102')
+    await page.fill('textarea[name=idea]', 'spam')
+    await page.evaluate("document.querySelector('input[name=_honey]').value = 'http://spam.example'")
+    async with page.expect_navigation(url='**/thanks.html', timeout=15000):
+        await page.click('#submit-btn')
+    check('honeypot filled: nothing sent to Apps Script (looks like success to the bot)', not posts, f'{len(posts)} POST(s)')
+    await ctx.close()
+
+
 def email_check():
     bad = []
     for dp, dns, fns in os.walk(ROOT):
@@ -334,12 +469,15 @@ async def main():
     email_check()
     httpd, base = serve()
     async with async_playwright() as p:
-        browser = await p.chromium.launch(executable_path=CHROME)
+        browser = await p.chromium.launch(executable_path=CHROME, proxy=DEAD_PROXY)
         await run_viewport(browser, base, 'desktop', 1440, 900)
         await run_viewport(browser, base, 'phone', 390, 844)
         await other_pages(browser, base)
         await apps_script_flow(browser, base)
+        await not_found_pages(browser)
+        await honeypot(browser, base)
         await browser.close()
+    await back_button_after_booking(base)
     httpd.shutdown()
     failed = [r for r in results if not r[1]]
     print(f'\n{len(results) - len(failed)}/{len(results)} checks passed')

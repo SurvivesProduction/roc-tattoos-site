@@ -38,6 +38,12 @@ Shop hours are still a placeholder ("Call or message us for current hours"). Sea
 
 Photos are downscaled in the browser to 1600 px JPEG before sending. A `submission_id` stops double rows if someone retries. Backend code and setup: `apps-script/Code.gs`, `apps-script/SETUP.md`.
 
+Safeguards in `Code.gs` (limits are constants at the top of the file):
+- Photos: only real JPEG / PNG / WEBP / HEIC / HEIF (checked by their bytes; the browser's file name and type are ignored), max 20 per request, 6 MB each, 25 MB total. Anything else is skipped and the email says how many.
+- Spam: the hidden `_honey` field or a submit less than 3 s after the page loaded gets a fake "ok" and nothing is saved or sent. At most 30 emails an hour; past that, rows are still logged and the row gets a note.
+- If an email fails (quota, outage) the request is still saved, the customer still sees the thanks page, and the row gets an "Email not sent: …" note.
+- Text is trimmed and capped; line breaks are stripped from single-line fields; cells starting with = + - @ are stored as plain text; errors returned to the browser are generic.
+
 **Fallback: FormSubmit (until `ROC_ENDPOINT` is set).** With `ROC_ENDPOINT` empty, the form posts multipart to `https://formsubmit.co/roc_tattoos@hotmail.com`.
 - One-time activation: the first submission sends an activation email to roc_tattoos@hotmail.com, which must be clicked once.
 - 10 MB attachment cap: the form blocks bigger uploads and tells the customer.
@@ -55,4 +61,4 @@ python3 -I tests/smoke.py
 node tests/test_code_gs.js
 ```
 
-The test serves the folder locally and blocks outside requests. It checks desktop and phone layouts, images, every estimate combination, the FormSubmit fallback payload, and the Apps Script path (JSON payload, downscaled photo, success and error handling). The Node test checks the Sheet row, formula-injection guard, duplicate handling and that the only email goes to roc_tattoos@hotmail.com. Screenshots go to `../roc-site-shots/`.
+The test serves the folder locally and blocks outside requests. It checks desktop and phone layouts, images, all 24 estimate combinations (hand-computed), the FormSubmit fallback payload, the Apps Script path (exact JSON payload, downscaled photo, success and error handling), the 404 page under both the github.io project path and a domain root, the back button after a booking (with the back/forward cache on), and the honeypot. Chrome runs behind a dead proxy so nothing leaves the machine. The Node test checks the Sheet row, the formula guard for = + - @, duplicate handling, photo type and size limits, spam traps, the hourly email cap, email failures, and that the only email goes to roc_tattoos@hotmail.com. Screenshots go to `../roc-site-shots/`.

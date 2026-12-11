@@ -21,6 +21,7 @@ const MINIMUM = 85;
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // FormSubmit attachment cap
 
 const state = { artist: 'Jeremy', session: 'Half', discount: false };
+const PAGE_LOADED_AT = Date.now(); // sent as elapsed_ms: very fast submits are treated as bots
 
 const $ = (sel) => document.querySelector(sel);
 const money = (n) => '$' + Math.round(n).toLocaleString('en-US');
@@ -196,6 +197,8 @@ async function sendToScript(url) {
     if (!form.dataset.submissionId) form.dataset.submissionId = newId();
     const payload = {
       submission_id: form.dataset.submissionId,
+      _honey: field('_honey'),
+      elapsed_ms: Date.now() - PAGE_LOADED_AT,
       submitted_at: new Date().toISOString(),
       name: field('name'),
       phone: field('phone'),
@@ -219,6 +222,7 @@ async function sendToScript(url) {
     let out = null;
     try { out = await res.json(); } catch (err) { out = null; }
     if (!res.ok || !out || out.ok !== true) throw new Error((out && out.error) || ('HTTP ' + res.status));
+    delete form.dataset.submissionId; // a later, different request must get a new id
     location.href = new URL('thanks.html', location.href).href;
   } catch (err) {
     submitError.textContent = 'Sorry, your request didn\'t go through. Please try again, or call or text us at (860) 942-7925.';
@@ -233,6 +237,10 @@ form.addEventListener('submit', (e) => {
   if (url) {
     e.preventDefault();
     if (submitBtn.disabled) return;
+    if (field('_honey')) { // hidden field only bots fill in: fake success, send nothing
+      location.href = new URL('thanks.html', location.href).href;
+      return;
+    }
     sendToScript(url);
     return;
   }
@@ -241,6 +249,15 @@ form.addEventListener('submit', (e) => {
     e.preventDefault();
     showFiles();
     fileError.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+});
+
+// Back button after a booking: the browser may restore this page from its cache with the
+// button still saying "Sending…". Reset it, and use a new id for the next request.
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted) {
+    setSending(false);
+    delete form.dataset.submissionId;
   }
 });
 

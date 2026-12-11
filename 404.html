@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Page not found | Roc Tattoos</title>
 <meta name="robots" content="noindex">
-<script>/* 404 can be served at any path: point relative links at the site root (handles the github.io project path too) */
-(function(){var p=location.pathname.split('/');var root=(location.hostname.slice(-10)==='github.io'&&p.length>2)?'/'+p[1]+'/':'/';document.write('<base href="'+root+'">');})();</script>
+<script>/* 404 can be served at any path: point relative links at the site root (the github.io project path /roc-tattoos-site/, or the domain root) */
+(function(){var root=location.pathname.indexOf('/roc-tattoos-site/')===0?'/roc-tattoos-site/':'/';document.write('<base href="'+root+'">');})();</script>
 <meta name="theme-color" content="#0D0C0A">
 <link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">

@@ -16,7 +16,8 @@ Check it works: open the `/exec` URL in a browser. It should say `Roc Tattoos fo
 
 ## Notes
 - Every request: one row in the **Requests** tab, photos in Drive folder **Roc Tattoos — Reference photos**, one email to **roc_tattoos@hotmail.com** (the only address it ever emails, set by `NOTIFY_TO` at the top of `Code.gs`).
-- Sending quota: MailApp allows about 100 emails a day on a free Google account (1,500 on Workspace). Far above what a tattoo shop's booking form sends.
+- Sending quota: MailApp allows about 100 emails a day on a free Google account (1,500 on Workspace). The script also caps itself at 30 emails an hour (`MAX_EMAILS_PER_HOUR`); requests past that, or any email that fails, are still saved and the row gets an "Email not sent" note.
+- Updating the code later: paste the new `Code.gs`, then **Deploy › Manage deployments › (pencil) › Version: New version › Deploy**. The `/exec` URL stays the same.
 - Changing the code later: paste the new `Code.gs`, then **Deploy › Manage deployments › edit (pencil) › Version: New version › Deploy**. The `/exec` URL stays the same.
 - Hotmail may put the first one or two emails in Junk. Mark them "Not junk" once.
 

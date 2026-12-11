@@ -1,15 +1,19 @@
 // Node harness for apps-script/Code.gs with stubbed Google services.  Run: node tests/test_code_gs.js
+// Every expectation below is written by hand from the spec, not read back from Code.gs.
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
 const src = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'Code.gs'), 'utf8');
+const NOTIFY = 'roc_tattoos@hotmail.com';
 
-function makeEnv() {
+function makeEnv(opts = {}) {
   const rows = [];
+  const notes = {};
   const sent = [];
   const files = [];
   const cache = {};
   const props = {};
+  const logs = [];
   let folderSeq = 0;
   const folder = (name) => ({
     id: 'f' + (++folderSeq), name,
@@ -21,8 +25,9 @@ function makeEnv() {
   const sheet = {
     getLastRow: () => rows.length,
     appendRow: (r) => rows.push(r),
-    getRange: (r, c, nr, nc) => ({
-      setFontWeight() {},
+    getRange: (r, c, nr = 1, nc = 1) => ({
+      setFontWeight() { return this; },
+      setNote(n) { notes[r] = n; return this; },
       getValues: () => rows.slice(r - 1, r - 1 + nr).map((row) => row.slice(c - 1, c - 1 + nc)),
     }),
     setFrozenRows() {},
@@ -31,8 +36,13 @@ function makeEnv() {
   const g = {
     SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: () => sheet, insertSheet: () => sheet }) },
     DriveApp: { createFolder: (n) => folder(n), getFolderById: () => { throw new Error('gone'); } },
-    MailApp: { sendEmail: (to, subject, body, opts) => sent.push({ to, subject, body, opts }) },
-    CacheService: { getScriptCache: () => ({ get: (k) => cache[k] || null, put: (k, v) => { cache[k] = v; } }) },
+    MailApp: {
+      sendEmail: function (to, subject, body, o) {
+        if (opts.mailThrows) throw new Error('Service invoked too many times for one day: email.');
+        sent.push({ to, subject, body, opts: o, args: arguments.length });
+      },
+    },
+    CacheService: { getScriptCache: () => ({ get: (k) => (k in cache ? cache[k] : null), put: (k, v) => { cache[k] = String(v); } }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
     ContentService: {
@@ -41,80 +51,238 @@ function makeEnv() {
     },
     Utilities: {
       formatDate: () => '2026-12-10 2300',
-      base64Decode: (s) => Array.from(Buffer.from(s, 'base64')),
+      // Apps Script returns SIGNED bytes (-128..127); mimic that so magic-byte checks are real.
+      base64Decode: (s) => Array.from(Int8Array.from(Buffer.from(s, 'base64'))),
       newBlob: (bytes, type, name) => ({ bytes, type, name }),
     },
+    console: { log() {}, info() {}, warn() {}, error: (...a) => logs.push(a.map(String).join(' ')) },
   };
   const names = Object.keys(g);
   const api = new Function(...names, src + '\nreturn {doPost, doGet, HEADERS, NOTIFY_TO};')(...names.map((n) => g[n]));
-  return { api, rows, sent, files, cache, props };
+  return { api, rows, notes, sent, files, cache, props, logs };
 }
 
 const post = (api, obj) => JSON.parse(api.doPost({ postData: { contents: JSON.stringify(obj) } }).text);
-const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 0xff, 0xd9]).toString('base64');
-const base = {
-  submission_id: 'roc-abc-123', submitted_at: '2026-12-10T23:00:00Z', name: '  Test Customer ', phone: '860-555-0100',
+const b64 = (buf) => Buffer.from(buf).toString('base64');
+const JPEG = b64([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 0xff, 0xd9]);
+const PNG = b64([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
+const WEBP = b64(Buffer.concat([Buffer.from('RIFF'), Buffer.from([1, 0, 0, 0]), Buffer.from('WEBPVP8 ')]));
+const HEIC = b64(Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypheic'), Buffer.alloc(8)]));
+const HTMLF = b64(Buffer.from('<html><script>alert(1)</script></html>'));
+const EXE = b64(Buffer.concat([Buffer.from('MZ'), Buffer.alloc(64)]));
+const sizedJpeg = (n) => b64(Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(n - 4)]));
+const MB = 1024 * 1024;
+
+let seq = 0;
+const base = (over = {}) => ({
+  submission_id: 'roc-test-' + (++seq), submitted_at: '2026-12-10T23:00:00Z', elapsed_ms: 45000, _honey: '',
+  name: '  Test Customer ', phone: '860-555-0100',
   artist: 'Selene', session: 'Full Day', estimate: '$1,080 – $1,620', discount: 'Yes — veteran / college student (10%)',
-  preferred_days: 'Tue, Sat', placement: '=HYPERLINK("http://evil")', size: 'Palm-size or smaller', budget: '$300 – $600',
-  idea: 'x'.repeat(5000), page_url: 'https://roctattoos.com/', photos: [{ name: 'wolf.jpg', type: 'image/jpeg', data: jpeg }],
-};
+  preferred_days: 'Tue, Sat', placement: 'Forearm', size: 'Palm-size or smaller', budget: '$300 – $600',
+  idea: 'Wolf and roses', page_url: 'https://roctattoos.com/', photos: [{ name: 'wolf.jpg', type: 'image/jpeg', data: JPEG }],
+  ...over,
+});
 
 let passed = 0;
-function t(name, fn) { fn(); passed++; console.log('PASS ' + name); }
+let total = 0;
+function t(name, fn) {
+  total++;
+  try { fn(); passed++; console.log('PASS ' + name); } catch (e) { console.log('FAIL ' + name + '  — ' + (e && e.message)); }
+}
+const colOf = (env, h) => env.api.HEADERS.indexOf(h);
 
-const env = makeEnv();
-const r1 = post(env.api, base);
-t('doPost returns ok + id', () => assert.deepStrictEqual(r1, { ok: true, id: 'roc-abc-123' }));
-t('header row then one data row', () => { assert.strictEqual(env.rows.length, 2); assert.deepStrictEqual(env.rows[0], env.api.HEADERS); });
-const row = env.rows[1];
-const col = (h) => row[env.api.HEADERS.indexOf(h)];
-t('columns line up', () => {
-  assert.strictEqual(row.length, 15);
-  assert.ok(col('Received') instanceof Date);
-  assert.strictEqual(col('Name'), 'Test Customer');
-  assert.strictEqual(col('Phone'), '860-555-0100');
-  assert.strictEqual(col('Artist'), 'Selene');
-  assert.strictEqual(col('Session'), 'Full Day');
-  assert.strictEqual(col('Estimate'), '$1,080 – $1,620');
-  assert.strictEqual(col('Preferred days'), 'Tue, Sat');
-  assert.strictEqual(col('Budget'), '$300 – $600');
-  assert.ok(String(col('Photos')).startsWith('https://drive.google.com/drive/folders/'));
-  assert.strictEqual(col('Submission ID'), 'roc-abc-123');
-});
-t('formula injection guarded', () => assert.ok(col('Placement').startsWith("'=")));
-t('idea capped at 4000 chars', () => assert.strictEqual(col('Idea').length, 4000));
-t('photo saved to Drive', () => assert.strictEqual(env.files.length, 1));
-t('one email, only to roc_tattoos@hotmail.com', () => {
-  assert.strictEqual(env.sent.length, 1);
-  assert.strictEqual(env.sent[0].to, 'roc_tattoos@hotmail.com');
-  assert.strictEqual(env.api.NOTIFY_TO, 'roc_tattoos@hotmail.com');
-});
-t('email has subject, attachment and sheet link', () => {
+/* ---- basic flow ---- */
+{
+  const env = makeEnv();
+  const r1 = post(env.api, base({ submission_id: 'roc-abc-123' }));
+  t('doPost returns ok + id', () => assert.deepStrictEqual(r1, { ok: true, id: 'roc-abc-123' }));
+  t('header row then one data row', () => { assert.strictEqual(env.rows.length, 2); assert.deepStrictEqual(env.rows[0], env.api.HEADERS); });
+  const row = env.rows[1];
+  const col = (h) => row[colOf(env, h)];
+  t('columns line up', () => {
+    assert.strictEqual(row.length, 15);
+    assert.ok(col('Received') instanceof Date);
+    assert.strictEqual(col('Name'), 'Test Customer');
+    assert.strictEqual(col('Phone'), '860-555-0100');
+    assert.strictEqual(col('Artist'), 'Selene');
+    assert.strictEqual(col('Session'), 'Full Day');
+    assert.strictEqual(col('Estimate'), '$1,080 – $1,620');
+    assert.strictEqual(col('Discount'), 'Yes — veteran / college student (10%)');
+    assert.strictEqual(col('Preferred days'), 'Tue, Sat');
+    assert.strictEqual(col('Size'), 'Palm-size or smaller');
+    assert.strictEqual(col('Budget'), '$300 – $600');
+    assert.ok(String(col('Photos')).startsWith('https://drive.google.com/drive/folders/'));
+    assert.strictEqual(col('Submission ID'), 'roc-abc-123');
+  });
+  t('photo saved to Drive', () => assert.strictEqual(env.files.length, 1));
+  t('exactly one email, only to ' + NOTIFY + ' (no cc / bcc / other recipients)', () => {
+    assert.strictEqual(env.sent.length, 1);
+    const m = env.sent[0];
+    assert.strictEqual(m.to, NOTIFY);
+    assert.strictEqual(env.api.NOTIFY_TO, NOTIFY);
+    assert.strictEqual(m.args, 4);
+    const allowed = ['htmlBody', 'name', 'attachments'];
+    assert.deepStrictEqual(Object.keys(m.opts).filter((k) => !allowed.includes(k)), []);
+  });
+  t('email has subject, attachment and sheet link', () => {
+    const m = env.sent[0];
+    assert.strictEqual(m.subject, 'New session request: Test Customer — Selene, Full Day');
+    assert.strictEqual(m.opts.attachments.length, 1);
+    assert.ok(m.body.includes('docs.google.com/spreadsheets'));
+    assert.ok(m.opts.htmlBody.includes('Tue, Sat'));
+  });
+  const r2 = post(env.api, base({ submission_id: 'roc-abc-123' }));
+  t('duplicate submission_id ignored (cache)', () => {
+    assert.strictEqual(r2.duplicate, true); assert.strictEqual(env.rows.length, 2); assert.strictEqual(env.sent.length, 1);
+  });
+  for (const k of Object.keys(env.cache)) if (k.startsWith('sub:')) delete env.cache[k];
+  const r3 = post(env.api, base({ submission_id: 'roc-abc-123' }));
+  t('duplicate submission_id ignored (sheet column)', () => {
+    assert.strictEqual(r3.duplicate, true); assert.strictEqual(env.rows.length, 2); assert.strictEqual(env.sent.length, 1);
+  });
+  const r4 = post(env.api, base({ photos: [] }));
+  t('request without photos still logs + emails, no attachments', () => {
+    assert.strictEqual(r4.ok, true); assert.strictEqual(env.rows.length, 3); assert.strictEqual(env.sent.length, 2);
+    assert.ok(!env.sent[1].opts.attachments);
+    assert.strictEqual(env.rows[2][colOf(env, 'Photos')], 'No photos');
+  });
+  t('doGet health check', () => assert.strictEqual(env.api.doGet().text, 'Roc Tattoos form endpoint OK'));
+}
+
+/* ---- text handling ---- */
+{
+  const env = makeEnv();
+  post(env.api, base({
+    name: 'Eve\r\nBcc: victim@example.com', phone: '+1 860 555 0100', placement: '=1+1', size: '+SUM(1)', budget: '-2+3',
+    artist: '@cmd', session: '\t=HYPERLINK("x")', idea: '<img src=x onerror=alert(1)> line1\nline2' + 'x'.repeat(5000),
+  }));
+  const row = env.rows[1];
+  const col = (h) => row[colOf(env, h)];
+  t('formula guard covers = + - @ (each gets a leading apostrophe in the sheet)', () => {
+    assert.strictEqual(col('Placement'), "'=1+1");
+    assert.strictEqual(col('Size'), "'+SUM(1)");
+    assert.strictEqual(col('Budget'), "'-2+3");
+    assert.strictEqual(col('Artist'), "'@cmd");
+    assert.strictEqual(col('Session'), "'=HYPERLINK(\"x\")");
+    assert.strictEqual(col('Phone'), "'+1 860 555 0100");
+  });
+  t('idea capped at 4000 chars, keeps its line break', () => {
+    assert.strictEqual(String(col('Idea')).length, 4000);
+    assert.ok(String(col('Idea')).includes('line1\nline2'));
+  });
   const m = env.sent[0];
-  assert.ok(m.subject.startsWith('New session request: Test Customer — Selene, Full Day'));
-  assert.strictEqual(m.opts.attachments.length, 1);
-  assert.ok(m.body.includes('docs.google.com/spreadsheets'));
-  assert.ok(m.opts.htmlBody.includes('Tue, Sat'));
-});
-const r2 = post(env.api, base);
-t('duplicate submission_id ignored (cache)', () => {
-  assert.strictEqual(r2.duplicate, true); assert.strictEqual(env.rows.length, 2); assert.strictEqual(env.sent.length, 1);
-});
-// Same id, cache cleared -> sheet column check still catches it
-for (const k of Object.keys(env.cache)) delete env.cache[k];
-const r3 = post(env.api, base);
-t('duplicate submission_id ignored (sheet column)', () => {
-  assert.strictEqual(r3.duplicate, true); assert.strictEqual(env.rows.length, 2); assert.strictEqual(env.sent.length, 1);
-});
-const r4 = post(env.api, { ...base, submission_id: 'roc-no-photos', photos: [] });
-t('request without photos still logs + emails, no attachments', () => {
-  assert.strictEqual(r4.ok, true); assert.strictEqual(env.rows.length, 3); assert.strictEqual(env.sent.length, 2);
-  assert.ok(!env.sent[1].opts.attachments);
-  assert.strictEqual(env.rows[2][env.api.HEADERS.indexOf('Photos')], 'No photos');
-});
-const bad = JSON.parse(env.api.doPost({ postData: { contents: 'not json' } }).text);
-t('bad JSON -> ok:false', () => assert.strictEqual(bad.ok, false));
-const miss = post(env.api, { ...base, submission_id: 'roc-x', name: '' });
-t('missing name -> ok:false, nothing sent', () => { assert.strictEqual(miss.ok, false); assert.strictEqual(env.sent.length, 2); });
-t('doGet health check', () => assert.strictEqual(env.api.doGet().text, 'Roc Tattoos form endpoint OK'));
-console.log(`\n${passed}/14 Code.gs checks passed`);
+  t('CR/LF stripped from single-line fields (subject, sheet name)', () => {
+    assert.ok(!/[\r\n]/.test(m.subject), JSON.stringify(m.subject));
+    assert.ok(!/[\r\n]/.test(col('Name')), JSON.stringify(col('Name')));
+    assert.strictEqual(col('Name'), 'Eve Bcc: victim@example.com');
+  });
+  t('email shows the un-guarded values (no apostrophes)', () => {
+    assert.ok(m.body.includes('Phone: +1 860 555 0100'), m.body.slice(0, 300));
+    assert.ok(m.body.includes('Placement: =1+1'));
+    assert.ok(!m.body.includes("'+1 860"));
+  });
+  t('email HTML is escaped', () => {
+    assert.ok(!m.opts.htmlBody.includes('<img src=x'), 'raw <img> in htmlBody');
+    assert.ok(m.opts.htmlBody.includes('&lt;img src=x onerror=alert(1)&gt;'));
+  });
+}
+
+/* ---- photos ---- */
+{
+  const env = makeEnv();
+  post(env.api, base({ photos: Array.from({ length: 25 }, () => ({ name: 'p.jpg', type: 'image/jpeg', data: JPEG })) }));
+  t('at most 20 photos saved; email says 5 skipped', () => {
+    assert.strictEqual(env.files.length, 20);
+    assert.ok(env.sent[0].body.includes('5 photo(s) skipped'), env.sent[0].body);
+  });
+}
+{
+  const env = makeEnv();
+  post(env.api, base({ photos: [
+    { name: 'invoice.html', type: 'text/html', data: HTMLF },
+    { name: 'payload.exe', type: 'application/octet-stream', data: EXE },
+    { name: 'evil.html', type: 'text/html', data: JPEG },
+    { name: 'a.png', type: 'image/png', data: PNG },
+    { name: 'b', type: '', data: WEBP },
+    { name: 'c.heic', type: 'image/heic', data: HEIC },
+  ] }));
+  t('non-image files rejected by magic bytes (html, exe)', () => {
+    assert.strictEqual(env.files.length, 4);
+    assert.ok(!env.files.some((f) => /html|exe/.test(f.name) || /html|octet/.test(f.type)));
+  });
+  t('file names + types come from the bytes, not the client', () => {
+    assert.deepStrictEqual(env.files.map((f) => [f.name, f.type]), [
+      ['photo-1.jpg', 'image/jpeg'], ['photo-2.png', 'image/png'], ['photo-3.webp', 'image/webp'], ['photo-4.heic', 'image/heic'],
+    ]);
+    assert.ok(env.sent[0].body.includes('2 photo(s) skipped'));
+  });
+}
+{
+  const env = makeEnv();
+  post(env.api, base({ photos: [{ name: 'huge.jpg', type: 'image/jpeg', data: sizedJpeg(7 * MB) }, { name: 'ok.jpg', type: 'image/jpeg', data: JPEG }] }));
+  t('photo over 6 MB skipped, small one kept', () => {
+    assert.strictEqual(env.files.length, 1);
+    assert.ok(env.sent[0].body.includes('1 photo(s) skipped'));
+  });
+}
+{
+  const env = makeEnv();
+  const five = Array.from({ length: 5 }, () => ({ name: 'x.jpg', type: 'image/jpeg', data: sizedJpeg(5.5 * MB) }));
+  post(env.api, base({ photos: five }));
+  t('request photo total capped at 25 MB (4 of 5.5 MB kept)', () => {
+    assert.strictEqual(env.files.length, 4);
+    assert.ok(env.sent[0].body.includes('1 photo(s) skipped'));
+  });
+}
+
+/* ---- spam + abuse ---- */
+{
+  const env = makeEnv();
+  const a = post(env.api, base({ _honey: 'http://spam.example' }));
+  const b = post(env.api, base({ elapsed_ms: 900 }));
+  t('honeypot filled -> ok:true, no row, no email, no Drive file', () => {
+    assert.strictEqual(a.ok, true); assert.strictEqual(env.rows.length, 0); assert.strictEqual(env.sent.length, 0); assert.strictEqual(env.files.length, 0);
+  });
+  t('submitted < 3 s after page load -> ok:true, dropped silently', () => {
+    assert.strictEqual(b.ok, true); assert.strictEqual(env.rows.length, 0); assert.strictEqual(env.sent.length, 0);
+  });
+  const c = post(env.api, base({ elapsed_ms: undefined }));
+  t('no elapsed_ms (older page) still accepted', () => { assert.strictEqual(c.ok, true); assert.strictEqual(env.sent.length, 1); });
+  const d = post(env.api, base({ phone: '12345' }));
+  t('phone with < 7 digits rejected with a generic error, nothing logged', () => {
+    assert.strictEqual(d.ok, false); assert.strictEqual(d.error, 'invalid request'); assert.strictEqual(env.rows.length, 2);
+  });
+  const e = post(env.api, base({ name: '' }));
+  t('missing name rejected with a generic error', () => { assert.strictEqual(e.ok, false); assert.strictEqual(e.error, 'invalid request'); });
+}
+{
+  const env = makeEnv();
+  for (let i = 0; i < 31; i++) post(env.api, base({ photos: [] }));
+  t('hourly cap: 30 emails, 31st request still logged with a note', () => {
+    assert.strictEqual(env.sent.length, 30);
+    assert.strictEqual(env.rows.length, 32);
+    assert.ok(/^Email not sent: /.test(env.notes[32] || ''), JSON.stringify(env.notes));
+  });
+}
+{
+  const env = makeEnv({ mailThrows: true });
+  const r = post(env.api, base());
+  t('email failure -> still ok:true, row kept, note on the row, error logged', () => {
+    assert.strictEqual(r.ok, true);
+    assert.strictEqual(env.rows.length, 2);
+    assert.ok(/^Email not sent: /.test(env.notes[2] || ''), JSON.stringify(env.notes));
+    assert.ok(env.logs.length >= 1);
+  });
+}
+{
+  const env = makeEnv();
+  const bad = JSON.parse(env.api.doPost({ postData: { contents: 'not json' } }).text);
+  t('bad JSON -> {ok:false, error:"server error"} (no internals leaked)', () => assert.deepStrictEqual(bad, { ok: false, error: 'server error' }));
+  const weird = post(env.api, base({ photos: 'not-an-array' }));
+  t('malformed photos field does not leak internals', () => {
+    assert.ok(weird.ok === true || weird.error === 'server error' || weird.error === 'invalid request', JSON.stringify(weird));
+  });
+}
+
+console.log(`\n${passed}/${total} Code.gs checks passed`);
+process.exit(passed === total ? 0 : 1);
