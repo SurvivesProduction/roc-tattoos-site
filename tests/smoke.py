@@ -269,8 +269,8 @@ async def apps_script_flow(browser, base):
         await page.fill('input[name=placement]', 'Forearm')
         await page.fill('textarea[name=idea]', 'Snake and peony, black and grey')
         await set_state(page, 'Alex', 'Half', True)
-        for d in ('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'):
-            await page.check(f'input[name=day][value={d}]')
+        for d in ('Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun (by request)', 'Mon (by request)'):
+            await page.check(f'input[name=day][value="{d}"]')
         await page.select_option('select[name=size]', label='Half sleeve / large piece')
         await page.select_option('select[name=budget]', label='$1,000 – $2,500')
         img = big_jpeg()
@@ -291,7 +291,7 @@ async def apps_script_flow(browser, base):
                 p = {}
             want = {'name': 'Script Tester', 'phone': '860-555-0199', 'artist': 'Alex Night', 'session': 'Half Day',
                     'estimate': '$540 – $810', 'discount': 'Yes — veteran / college student (10%)',
-                    'preferred_days': 'Mon, Tue, Wed, Thu, Fri, Sat, Sun', 'placement': 'Forearm',
+                    'preferred_days': 'Tue, Wed, Thu, Fri, Sat, Sun (by request), Mon (by request)', 'placement': 'Forearm',
                     'size': 'Half sleeve / large piece', 'budget': '$1,000 – $2,500',
                     'idea': 'Snake and peony, black and grey', '_honey': ''}
             missing = [f'{k}={p.get(k)!r}' for k, v in want.items() if p.get(k) != v]

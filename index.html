@@ -37,6 +37,11 @@
     "postalCode": "06256",
     "addressCountry": "US"
   },
+  "openingHoursSpecification": [
+    {"@type": "OpeningHoursSpecification", "dayOfWeek": "Tuesday", "opens": "13:00", "closes": "19:00"},
+    {"@type": "OpeningHoursSpecification", "dayOfWeek": ["Wednesday", "Thursday", "Friday"], "opens": "13:00", "closes": "20:00"},
+    {"@type": "OpeningHoursSpecification", "dayOfWeek": "Saturday", "opens": "12:00", "closes": "17:00"}
+  ],
   "sameAs": ["https://www.facebook.com/roctattoosllc"]
 }
 </script>
@@ -89,18 +94,20 @@
     <div class="artist-row">
       <div class="artist lead">
         <span class="tag">Owner · Lead Artist</span>
-        <h3>Jeremy Rodriguez</h3>
-        <p class="bio">The man behind Roc Tattoos. Jeremy runs the shop and takes on its most detailed custom work.</p>
+        <h3>Roc</h3>
+        <p class="bio">Professional tattoo artist specializing in black &amp; gray, custom lettering, traditional and blackwork.</p>
         <p class="rate">$200 / hour</p>
       </div>
       <div class="artist">
         <span class="tag">Artist</span>
         <h3>Selene</h3>
+        <p class="bio">Black &amp; gray realism, color ornate, and fine-line detailed tattoos.</p>
         <p class="rate">$150 / hour</p>
       </div>
       <div class="artist">
         <span class="tag">Artist</span>
         <h3>Alex Night</h3>
+        <p class="bio">Traditional tattoos, both black traditional and color traditional.</p>
         <p class="rate">$150 / hour</p>
       </div>
     </div>
@@ -123,7 +130,7 @@
     <input type="hidden" name="_subject" value="New session request — Roc Tattoos website">
     <input type="hidden" name="_template" value="table">
     <input type="hidden" name="_next" id="f-next" value="">
-    <input type="hidden" name="artist" id="f-artist" value="Jeremy Rodriguez">
+    <input type="hidden" name="artist" id="f-artist" value="Roc">
     <input type="hidden" name="session" id="f-session" value="Half Day">
     <input type="hidden" name="estimate" id="f-estimate" value="$800 – $1,200">
     <input type="hidden" name="discount" id="f-discount" value="No">
@@ -133,7 +140,7 @@
     <fieldset>
       <legend>1 · Artist</legend>
       <div class="pick-grid">
-        <button type="button" class="pick" data-artist="Jeremy" aria-pressed="true"><span class="kicker">Lead artist</span><span class="name">Jeremy Rodriguez</span><span class="sub">Owner</span><span class="price">$200 / hour</span></button>
+        <button type="button" class="pick" data-artist="Jeremy" aria-pressed="true"><span class="kicker">Lead artist</span><span class="name">Roc</span><span class="sub">Owner</span><span class="price">$200 / hour</span></button>
         <button type="button" class="pick" data-artist="Selene" aria-pressed="false"><span class="name">Selene</span><span class="sub">Artist</span><span class="price">$150 / hour</span></button>
         <button type="button" class="pick" data-artist="Alex" aria-pressed="false"><span class="name">Alex Night</span><span class="sub">Artist</span><span class="price">$150 / hour</span></button>
         <button type="button" class="pick" data-artist="Match" aria-pressed="false"><span class="name">Match me</span><span class="sub">We pick your best fit</span><span class="price">$150 – $200 / hour</span></button>
@@ -149,7 +156,7 @@
       </div>
       <label class="check"><input type="checkbox" id="discount">I'm a veteran or college student (10% off with ID)</label>
       <div class="estimate" aria-live="polite">
-        <div><p class="label">Your estimate</p><p class="detail" id="est-label">Jeremy Rodriguez · Half Day</p></div>
+        <div><p class="label">Your estimate</p><p class="detail" id="est-label">Roc · Half Day</p></div>
         <p class="total" id="est-total">$800 – $1,200</p>
         <p class="note" id="est-note">Final quote after we review your references. $85 shop minimum.</p>
       </div>
@@ -181,13 +188,13 @@
       <legend>5 · Availability &amp; contact</legend>
       <p class="days-q" id="days-q">What days work best for you? <span class="days-hint">(select all that apply)</span></p>
       <div class="days" role="group" aria-labelledby="days-q">
-        <label class="day"><input type="checkbox" name="day" value="Mon">Mon</label>
         <label class="day"><input type="checkbox" name="day" value="Tue">Tue</label>
         <label class="day"><input type="checkbox" name="day" value="Wed">Wed</label>
         <label class="day"><input type="checkbox" name="day" value="Thu">Thu</label>
         <label class="day"><input type="checkbox" name="day" value="Fri">Fri</label>
         <label class="day"><input type="checkbox" name="day" value="Sat">Sat</label>
-        <label class="day"><input type="checkbox" name="day" value="Sun">Sun</label>
+        <label class="day by-request"><input type="checkbox" name="day" value="Sun (by request)">Sun<span class="req">by request</span></label>
+        <label class="day by-request"><input type="checkbox" name="day" value="Mon (by request)">Mon<span class="req">by request</span></label>
       </div>
       <div class="fields-2">
         <label class="field">Name<input type="text" name="name" required autocomplete="name"></label>
@@ -203,8 +210,7 @@
 <section id="visit" class="visit" aria-label="Visit, hours and contact">
   <div class="wrap">
     <div><h2>Visit</h2><p>157 Boston Post Rd, Suite #4<br>North Windham, CT 06256</p><p style="margin-top: 8px"><a href="https://maps.google.com/?q=157+Boston+Post+Rd+Suite+4+North+Windham+CT+06256">Get directions →</a></p></div>
-    <!-- TODO: replace with real shop hours once J-Rock confirms them -->
-    <div><h2>Hours</h2><p class="muted">Call or message us for current hours</p></div>
+    <div><h2>Hours</h2><dl class="hours"><dt>Tue</dt><dd>1 – 7 PM</dd><dt>Wed – Fri</dt><dd>1 – 8 PM</dd><dt>Sat</dt><dd>12 – 5 PM</dd><dt>Sun – Mon</dt><dd class="muted">By request</dd></dl></div>
     <div><h2>Contact</h2><p><a href="tel:+18609427925">(860) 942-7925</a><br><a href="mailto:roc_tattoos@hotmail.com">roc_tattoos@hotmail.com</a></p></div>
   </div>
 </section>

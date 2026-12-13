@@ -14,7 +14,7 @@ const RATES = {
   Alex: [150, 150],
   Match: [150, 200],
 };
-const NAMES = { Jeremy: 'Jeremy Rodriguez', Selene: 'Selene', Alex: 'Alex Night', Match: 'Matched artist' };
+const NAMES = { Jeremy: 'Roc', Selene: 'Selene', Alex: 'Alex Night', Match: 'Matched artist' };
 const SESSIONS = { Hour: ['By the Hour', 1, 1], Half: ['Half Day', 4, 6], Full: ['Full Day', 8, 12] };
 const DISCOUNT = 0.10;
 const MINIMUM = 85;

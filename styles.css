@@ -153,6 +153,8 @@ input, select, textarea, button { font: inherit; }
 .days { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
 .day { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line-2); background: var(--panel); padding: 10px 14px; font-size: 14px; color: var(--text); cursor: pointer; }
 .day input { accent-color: var(--gold); }
+.day.by-request { border-style: dashed; }
+.day .req { color: var(--text-2); font-size: 12px; }
 .day:has(input:checked) { border-color: var(--gold); background: var(--gold-tint); }
 
 .submit { align-self: flex-start; border: 0; padding: 16px 32px; font-size: 16px; }
@@ -164,6 +166,9 @@ input, select, textarea, button { font: inherit; }
 .visit h2 { margin: 0 0 12px; font-family: var(--display); font-weight: 700; font-size: 40px; line-height: 1; }
 .visit p { margin: 0; }
 .visit .muted { color: var(--text-2); }
+.hours { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0; }
+.hours dt { color: var(--text-2); }
+.hours dd { margin: 0; }
 
 /* Footer */
 .site-footer { border-top: 1px solid var(--line); }
