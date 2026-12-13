@@ -63,6 +63,14 @@ input, select, textarea, button { font: inherit; }
 .hero h1 img { width: 100%; height: auto; display: block; }
 .hero p { margin: 0; font-size: 20px; color: #D6CDB9; }
 .hero .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; }
+.hero .walkins { font-size: 17px; color: #D6CDB9; margin-top: -12px; }
+.hero .walkins strong { color: var(--gold); font-weight: 700; white-space: nowrap; }
+.hero .open-now { font-size: 15px; color: var(--text-2); margin-top: -14px; display: inline-flex; align-items: center; gap: 8px; }
+.hero .open-now[hidden] { display: none; }
+.hero .open-now::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #6b6457; }
+.hero .open-now.is-open { color: #CFE8C9; }
+.hero .open-now.is-open::before { background: #4CC36B; box-shadow: 0 0 0 3px rgba(76, 195, 107, .2); }
+.hours-note { margin-top: 12px !important; color: var(--text-2); font-size: 14px; }
 
 /* Sections */
 .section-title { margin: 0; font-family: var(--display); font-weight: 700; font-size: 56px; line-height: 1; }

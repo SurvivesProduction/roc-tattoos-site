@@ -294,4 +294,44 @@ window.addEventListener('pageshow', (e) => {
   viewer.addEventListener('close', () => { img.removeAttribute('src'); });
 })();
 
+// "Open now" line under the hero, worked out in shop time (America/New_York) so it is right for any visitor.
+// Hours: Tue 1-7 PM, Wed-Fri 1-8 PM, Sat 12-5 PM, Sun/Mon by request.
+const SHOP_HOURS = { 2: [13, 19], 3: [13, 20], 4: [13, 20], 5: [13, 20], 6: [12, 17] }; // day (0=Sun) -> [open, close] hour
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const fmtHour = (h) => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
+function rocOpenStatus(now = new Date()) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', minute: 'numeric', hourCycle: 'h23',
+  }).formatToParts(now).map((p) => [p.type, p.value]));
+  const day = DAY_NAMES.indexOf(parts.weekday);
+  const hour = Number(parts.hour) + Number(parts.minute) / 60;
+  const today = SHOP_HOURS[day];
+  if (today && hour >= today[0] && hour < today[1]) {
+    return { open: true, text: `Open now · walk-ins welcome until ${fmtHour(today[1])}` };
+  }
+  // Next opening: later today, or the next day with hours.
+  if (today && hour < today[0]) return { open: false, text: `Opens today at ${fmtHour(today[0])} · walk-ins welcome` };
+  for (let i = 1; i <= 7; i += 1) {
+    const d = (day + i) % 7;
+    if (SHOP_HOURS[d]) {
+      const when = i === 1 ? 'tomorrow' : DAY_NAMES[d];
+      return { open: false, text: `Closed now · opens ${when} at ${fmtHour(SHOP_HOURS[d][0])}` };
+    }
+  }
+  return { open: false, text: '' };
+}
+window.rocOpenStatus = rocOpenStatus;
+(() => {
+  const el = document.getElementById('open-now');
+  if (!el) return;
+  const paint = () => {
+    const s = rocOpenStatus();
+    el.textContent = s.text;
+    el.classList.toggle('is-open', s.open);
+    el.hidden = !s.text;
+  };
+  paint();
+  setInterval(paint, 60 * 1000);
+})();
+
 render();
