@@ -13,7 +13,7 @@ One-page site for **Roc Tattoos LLC**, a licensed tattoo shop at 157 Boston Post
 | `apps-script/` | Google Apps Script backend (`Code.gs`, `appsscript.json`, `SETUP.md`) |
 | `thanks.html` | Page shown after a booking request is sent |
 | `404.html` | Not-found page |
-| `img/` | Logo, monogram, favicons, gallery photos |
+| `img/` | Logo, monogram, favicons; `img/work/` has each artist's photos (full-size `.jpg` for the viewer, `-thumb.webp` for the grid) |
 | `tests/smoke.py` | Playwright smoke test (layout, images, estimate math, both form paths) |
 | `tests/test_code_gs.js` | Node test of `Code.gs` with stubbed Google services |
 

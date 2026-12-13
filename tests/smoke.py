@@ -21,7 +21,7 @@ SHOTS = os.path.join(os.path.dirname(ROOT), 'roc-site-shots')
 CHROME = '/usr/bin/google-chrome'
 SAMPLE = '/home/claude/roc/img/wolf.jpg'
 if not os.path.exists(SAMPLE):
-    SAMPLE = os.path.join(ROOT, 'img', 'wolf.jpg')
+    SAMPLE = os.path.join(ROOT, 'img', 'work', 'roc-lettering.jpg')
 
 # Optional: serve the real fonts from local files so screenshots match production (still fully offline).
 FONT_DIR = '/home/claude/fonts' if os.path.exists('/home/claude/fonts/GrenzeGotisch.ttf') else None
@@ -113,7 +113,7 @@ async def run_viewport(browser, base, label, width, height):
 
     sw = await page.evaluate('document.documentElement.scrollWidth')
     check(f'{label}: no horizontal overflow', sw <= width, f'scrollWidth {sw} > {width}')
-    broken = await page.evaluate("Array.from(document.images).filter(i => !i.naturalWidth).map(i => i.getAttribute('src'))")
+    broken = await page.evaluate("Array.from(document.images).filter(i => i.id !== 'viewer-img' && !i.naturalWidth).map(i => i.getAttribute('src') || i.id)")
     check(f'{label}: all images load', not broken, ', '.join(broken))
     no_alt = await page.evaluate("Array.from(document.images).filter(i => !i.hasAttribute('alt')).length")
     check(f'{label}: every image has alt', no_alt == 0, f'{no_alt} missing')
@@ -190,7 +190,7 @@ async def run_viewport(browser, base, label, width, height):
                          ('idea', 'wolf'), ('discount', 'Yes'), ('_subject', 'New session request'),
                          ('_template', 'table')]:
                 check(f'form: payload has {f}', has(f, v))
-            check('form: payload has references file part', b'name="references"; filename="wolf.jpg"' in body)
+            check('form: payload has references file part', f'name="references"; filename="{os.path.basename(SAMPLE)}"'.encode() in body)
             nxt = body.split(b'name="_next"', 1)[1][:200] if b'name="_next"' in body else b''
             check('form: _next points at thanks.html', b'thanks.html' in nxt)
 
@@ -208,7 +208,7 @@ async def other_pages(browser, base):
         await page.goto(base + p)
         await page.evaluate("document.querySelectorAll('img').forEach(i => i.loading = 'eager')")
         await page.wait_for_function("Array.from(document.images).every(i => i.complete)", timeout=10000)
-        ok = await page.evaluate("Array.from(document.images).every(i => i.complete && i.naturalWidth > 0)")
+        ok = await page.evaluate("Array.from(document.images).filter(i => i.id !== 'viewer-img').every(i => i.complete && i.naturalWidth > 0)")
         css = await page.evaluate("getComputedStyle(document.body).backgroundColor")
         check(f'{p}: loads styled with images', ok and css == 'rgb(13, 12, 10)' and not errs, f'imgs={ok} bg={css}')
         credit = await page.evaluate("(() => { const a = document.querySelector('footer .credit a'); return a ? a.href : ''; })()")

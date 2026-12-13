@@ -261,4 +261,37 @@ window.addEventListener('pageshow', (e) => {
   }
 });
 
+// Work gallery: click a photo to see it full size. Prev/next stay within that artist's photos.
+(() => {
+  const viewer = document.getElementById('viewer');
+  if (!viewer || typeof viewer.showModal !== 'function') return; // old browsers just open the image link
+  const img = document.getElementById('viewer-img');
+  let tiles = [];
+  let idx = 0;
+  const show = (i) => {
+    idx = (i + tiles.length) % tiles.length;
+    const t = tiles[idx];
+    img.src = t.getAttribute('href');
+    img.alt = t.querySelector('img').alt;
+    viewer.querySelector('.viewer-prev').hidden = viewer.querySelector('.viewer-next').hidden = tiles.length < 2;
+  };
+  document.querySelectorAll('.work .tile').forEach((a) => {
+    a.addEventListener('click', (e) => {
+      e.preventDefault();
+      tiles = Array.from(a.closest('.gallery').querySelectorAll('.tile'));
+      show(tiles.indexOf(a));
+      viewer.showModal();
+    });
+  });
+  viewer.querySelector('.viewer-close').addEventListener('click', () => viewer.close());
+  viewer.querySelector('.viewer-prev').addEventListener('click', () => show(idx - 1));
+  viewer.querySelector('.viewer-next').addEventListener('click', () => show(idx + 1));
+  viewer.addEventListener('click', (e) => { if (e.target === viewer) viewer.close(); });
+  viewer.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft') show(idx - 1);
+    if (e.key === 'ArrowRight') show(idx + 1);
+  });
+  viewer.addEventListener('close', () => { img.removeAttribute('src'); });
+})();
+
 render();
