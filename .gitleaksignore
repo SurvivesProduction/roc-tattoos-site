@@ -1,0 +1,4 @@
+# Cloudflare Web Analytics beacon token: public by design (it ships in every page source), not a secret.
+3d257aa5be4a2ccfa9d0b6b4cb58eb645b9ef1f1:index.html:generic-api-key:256
+3d257aa5be4a2ccfa9d0b6b4cb58eb645b9ef1f1:thanks.html:generic-api-key:38
+3d257aa5be4a2ccfa9d0b6b4cb58eb645b9ef1f1:404.html:generic-api-key:40
