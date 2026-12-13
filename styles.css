@@ -149,6 +149,7 @@ input, select, textarea, button { font: inherit; }
 .form-error:empty { display: none; }
 
 .days-q { margin: 0 0 10px; font-size: 15px; color: var(--text); }
+.days-hint { color: var(--muted, #A89F8C); font-size: 14px; }
 .days { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
 .day { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line-2); background: var(--panel); padding: 10px 14px; font-size: 14px; color: var(--text); cursor: pointer; }
 .day input { accent-color: var(--gold); }
