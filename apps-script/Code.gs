@@ -52,13 +52,13 @@ function doPost(e) {
         return json({ ok: true, id: id, duplicate: true });
       }
 
-      var day = readDay();
+      var day = readDaySafe();
       if (day.requests >= MAX_REQUESTS_PER_DAY) {
         console.error('daily request cap reached (' + MAX_REQUESTS_PER_DAY + '): refused ' + id);
         return json({ ok: false, error: 'busy' });
       }
       var saved = savePhotos(p.photos, name, MAX_PHOTO_BYTES_PER_DAY - day.photoBytes);
-      writeDay(day.key, day.requests + 1, day.photoBytes + saved.bytes);
+      try { writeDay(day.key, day.requests + 1, day.photoBytes + saved.bytes); } catch (capErr) { console.error('cap counter write failed, request kept: ' + capErr); }
       // Clean values: used as-is in the email; the formula guard is added only for the sheet cells.
       var values = [
         new Date(),
@@ -164,6 +164,11 @@ function readDay() {
   var v = null;
   try { v = JSON.parse(props.getProperty(key) || 'null'); } catch (e) { v = null; }
   return { key: key, requests: Number(v && v.r) || 0, photoBytes: Number(v && v.b) || 0 };
+}
+
+// A broken counter must never lose a lead: on any error count nothing and let the request through (fail open).
+function readDaySafe() {
+  try { return readDay(); } catch (e) { console.error('cap counter read failed, letting the request through: ' + e); return { key: '', requests: 0, photoBytes: 0 }; }
 }
 
 function writeDay(key, requests, photoBytes) {

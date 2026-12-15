@@ -352,6 +352,10 @@ const colOf = (env, h) => env.api.HEADERS.indexOf(h);
   });
 }
 {
+  const r0 = (() => { const e2 = makeEnv(); e2.props['cap:20261210'] = '{not json'; return post(e2.api, base()); })();
+  t('a corrupt counter is treated as zero, not a crash (again)', () => assert.strictEqual(r0.ok, true));
+}
+{
   const env = makeEnv();
   env.props['cap:20261210'] = '{not json';
   const r = post(env.api, base());
