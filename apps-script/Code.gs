@@ -15,6 +15,9 @@ var MAX_PHOTO_BYTES = 6 * 1024 * 1024;      // per photo, decoded
 var MAX_REQUEST_PHOTO_BYTES = 25 * 1024 * 1024;
 var MIN_FILL_MS = 3000;                     // faster than this after page load = bot
 var MAX_EMAILS_PER_HOUR = 30;               // beyond this, rows are still logged but no email is sent
+// Daily caps (SEC-174), counted per New York calendar day, kept in script properties under the script lock.
+var MAX_REQUESTS_PER_DAY = 60;              // accepted requests; beyond this the request is refused ({ok:false, error:'busy'}), nothing stored
+var MAX_PHOTO_BYTES_PER_DAY = 150 * 1024 * 1024; // decoded photo bytes saved to Drive per day; beyond this the request is still logged, photos are skipped
 var HEADERS = ['Received', 'Name', 'Phone', 'Artist', 'Session', 'Estimate', 'Discount', 'Preferred days',
   'Placement', 'Size', 'Budget', 'Idea', 'Photos', 'Page', 'Submission ID'];
 var ID_COL = HEADERS.indexOf('Submission ID') + 1;
@@ -49,7 +52,13 @@ function doPost(e) {
         return json({ ok: true, id: id, duplicate: true });
       }
 
-      var saved = savePhotos(p.photos, name);
+      var day = readDay();
+      if (day.requests >= MAX_REQUESTS_PER_DAY) {
+        console.error('daily request cap reached (' + MAX_REQUESTS_PER_DAY + '): refused ' + id);
+        return json({ ok: false, error: 'busy' });
+      }
+      var saved = savePhotos(p.photos, name, MAX_PHOTO_BYTES_PER_DAY - day.photoBytes);
+      writeDay(day.key, day.requests + 1, day.photoBytes + saved.bytes);
       // Clean values: used as-is in the email; the formula guard is added only for the sheet cells.
       var values = [
         new Date(),
@@ -146,6 +155,25 @@ function takeEmailSlot(cache) {
   return true;
 }
 
+// Per-day counters (SEC-174). Called only inside the script lock, so read-modify-write is safe.
+function dayKey() { return 'cap:' + Utilities.formatDate(new Date(), 'America/New_York', 'yyyyMMdd'); }
+
+function readDay() {
+  var props = PropertiesService.getScriptProperties();
+  var key = dayKey();
+  var v = null;
+  try { v = JSON.parse(props.getProperty(key) || 'null'); } catch (e) { v = null; }
+  return { key: key, requests: Number(v && v.r) || 0, photoBytes: Number(v && v.b) || 0 };
+}
+
+function writeDay(key, requests, photoBytes) {
+  var props = PropertiesService.getScriptProperties();
+  props.setProperty(key, JSON.stringify({ r: requests, b: photoBytes }));
+  // Drop counters from earlier days so the property store does not grow.
+  var all = props.getKeys ? props.getKeys() : [];
+  for (var i = 0; i < all.length; i++) if (all[i].indexOf('cap:') === 0 && all[i] !== key) props.deleteProperty(all[i]);
+}
+
 function photoRoot() {
   var props = PropertiesService.getScriptProperties();
   var fid = props.getProperty('PHOTO_FOLDER_ID');
@@ -174,9 +202,10 @@ function sniff(bytes) {
 
 // Saves only real photos (JPEG / PNG / WEBP / HEIC / HEIF by magic bytes) within the size caps.
 // The client's file name and type are ignored.
-function savePhotos(photos, name) {
+function savePhotos(photos, name, dayBudget) {
   var out = { folderUrl: '', files: [], blobs: [], bytes: 0, skipped: 0 };
   if (!photos || !Array.isArray(photos) || !photos.length) return out;
+  var budget = Math.max(0, Math.min(MAX_REQUEST_PHOTO_BYTES, dayBudget == null ? MAX_REQUEST_PHOTO_BYTES : dayBudget));
   var list = photos.slice(0, MAX_PHOTOS);
   out.skipped = photos.length - list.length;
   var folder = null;
@@ -189,7 +218,7 @@ function savePhotos(photos, name) {
     var bytes;
     try { bytes = Utilities.base64Decode(data); } catch (e) { out.skipped++; continue; }
     var kind = sniff(bytes);
-    if (!kind || bytes.length > MAX_PHOTO_BYTES || out.bytes + bytes.length > MAX_REQUEST_PHOTO_BYTES) { out.skipped++; continue; }
+    if (!kind || bytes.length > MAX_PHOTO_BYTES || out.bytes + bytes.length > budget) { out.skipped++; continue; }
     if (!folder) {
       folder = photoRoot().createFolder(stamp + ' ' + (name || 'request'));
       out.folderUrl = folder.getUrl();
