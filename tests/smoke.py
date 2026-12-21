@@ -426,20 +426,11 @@ async def honeypot(browser, base):
 
 
 def email_check():
-    bad = []
-    for dp, dns, fns in os.walk(ROOT):
-        if '.git' in dp.split(os.sep):
-            continue
-        for fn in fns:
-            if fn.endswith(('.html', '.js', '.css', '.md', '.gs', '.json')):
-                with open(os.path.join(dp, fn), encoding='utf-8', errors='ignore') as f:
-                    if 'theshop@' in f.read():
-                        bad.append(fn)
-    check('site: no theshop@ address left anywhere', not bad, ', '.join(bad))
+    # The notification address must not be on the public page (SEC-181). Full repo scan: tests/test_no_address.js.
     with open(os.path.join(ROOT, 'index.html'), encoding='utf-8') as f:
         h = f.read()
-    check('site: contact strip + JSON-LD use roc_tattoos@hotmail.com',
-          'mailto:roc_tattoos@hotmail.com' in h and '"email": "roc_tattoos@hotmail.com"' in h)
+    check('site: no mailto: link and no JSON-LD email in index.html',
+          'mailto:' not in h and '"email"' not in h)
 
 
 async def main():

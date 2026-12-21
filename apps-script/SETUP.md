@@ -15,7 +15,7 @@ Do this signed in to the Google account that should own the request list (Noah's
 Check it works: open the `/exec` URL in a browser. It should say `Roc Tattoos form endpoint OK`.
 
 ## Notes
-- Every request: one row in the **Requests** tab, photos in Drive folder **Roc Tattoos — Reference photos**, one email to **roc_tattoos@hotmail.com** (the only address it ever emails, set by `NOTIFY_TO` at the top of `Code.gs`).
+- Every request: one row in the **Requests** tab, photos in Drive folder **Roc Tattoos — Reference photos**, one email to the address stored in the **NOTIFY_TO** Script Property (the only address it ever emails; it is not in the code because the repo is public). Set it before deploying: **Project Settings (gear) > Script properties > Add script property**, name `NOTIFY_TO`, value = the notification address. If it is unset, requests are still saved but no email is sent and the row notes "Email not sent".
 - Sending quota: MailApp allows about 100 emails a day on a free Google account (1,500 on Workspace). The script also caps itself at 30 emails an hour (`MAX_EMAILS_PER_HOUR`); requests past that, or any email that fails, are still saved and the row gets an "Email not sent" note.
 - Updating the code later: paste the new `Code.gs`, then **Deploy › Manage deployments › (pencil) › Version: New version › Deploy**. The `/exec` URL stays the same.
 - Changing the code later: paste the new `Code.gs`, then **Deploy › Manage deployments › edit (pencil) › Version: New version › Deploy**. The `/exec` URL stays the same.

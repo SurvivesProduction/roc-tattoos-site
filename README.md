@@ -34,7 +34,7 @@ Shop hours are still a placeholder ("Call or message us for current hours"). Sea
 **Primary: Google Apps Script → Sheet + Drive + email.** When `config.js` has `window.ROC_ENDPOINT` set to the Apps Script `/exec` URL, the form sends one JSON request (Content-Type `text/plain`, so no CORS preflight). Each request:
 - adds a row to the **Requests** tab of the "Roc Tattoos — Booking Requests" Google Sheet (running list),
 - saves the reference photos to a Drive folder ("Roc Tattoos — Reference photos", one subfolder per request),
-- emails **roc_tattoos@hotmail.com** with every field and the photos attached (or a folder link if over 20 MB). It emails nobody else.
+- emails the address in the `NOTIFY_TO` Script Property (kept out of this public repo) with every field and the photos attached (or a folder link if over 20 MB). It emails nobody else.
 
 Photos are downscaled in the browser to 1600 px JPEG before sending. A `submission_id` stops double rows if someone retries. Backend code and setup: `apps-script/Code.gs`, `apps-script/SETUP.md`.
 
@@ -59,4 +59,4 @@ python3 -I tests/smoke.py
 node tests/test_code_gs.js
 ```
 
-The test serves the folder locally and blocks outside requests. It checks desktop and phone layouts, images, all 24 estimate combinations (hand-computed), the FormSubmit fallback payload, the Apps Script path (exact JSON payload, downscaled photo, success and error handling), the 404 page under both the github.io project path and a domain root, the back button after a booking (with the back/forward cache on), and the honeypot. Chrome runs behind a dead proxy so nothing leaves the machine. The Node test checks the Sheet row, the formula guard for = + - @, duplicate handling, photo type and size limits, spam traps, the hourly email cap, email failures, and that the only email goes to roc_tattoos@hotmail.com. Screenshots go to `../roc-site-shots/`.
+The test serves the folder locally and blocks outside requests. It checks desktop and phone layouts, images, all 24 estimate combinations (hand-computed), the Apps Script path (exact JSON payload, downscaled photo, success and error handling), the 404 page under both the github.io project path and a domain root, the back button after a booking (with the back/forward cache on), and the honeypot. Chrome runs behind a dead proxy so nothing leaves the machine. The Node test checks the Sheet row, the formula guard for = + - @, duplicate handling, photo type and size limits, spam traps, the hourly email cap, email failures, and that the only email goes to the `NOTIFY_TO` Script Property address (the test uses a fake one). Screenshots go to `../roc-site-shots/`.

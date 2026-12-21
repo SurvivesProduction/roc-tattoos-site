@@ -2,11 +2,18 @@
  * Roc Tattoos — booking form backend (Google Apps Script web app).
  *
  * The website POSTs JSON (Content-Type text/plain, so no CORS preflight) to this script's /exec URL.
- * Each request: one row in the "Requests" sheet, photos saved to a Drive folder, one email to NOTIFY_TO.
+ * Each request: one row in the "Requests" sheet, photos saved to a Drive folder, one email to the NOTIFY_TO script property.
  * Bound to the "Roc Tattoos — Booking Requests" Google Sheet. Setup: see SETUP.md.
  */
 
-var NOTIFY_TO = 'roc_tattoos@hotmail.com'; // the only address this script ever emails
+// The one address this script emails is NOT in the code (the repo is public). It is read at runtime from the
+// Script Property NOTIFY_TO (Apps Script: Project Settings > Script properties). If unset, no email is sent and the
+// row gets an "Email not sent" note (fail closed).
+function notifyTo() {
+  var to = PropertiesService.getScriptProperties().getProperty('NOTIFY_TO');
+  if (!to || !String(to).trim()) throw new Error('NOTIFY_TO script property is not set');
+  return String(to).trim();
+}
 var SHEET_NAME = 'Requests';
 var PHOTO_FOLDER_NAME = 'Roc Tattoos — Reference photos';
 var MAX_ATTACH_BYTES = 20 * 1024 * 1024;   // above this the email links the folder instead of attaching
@@ -234,7 +241,7 @@ function notify(values, saved, sheet) {
   html.push('<p><a href="' + esc(sheetUrl) + '">All requests (Google Sheet)</a></p>');
   var opts = { htmlBody: html.join(''), name: 'Roc Tattoos website' };
   if (attach) opts.attachments = saved.blobs;
-  MailApp.sendEmail(NOTIFY_TO, subject, lines.join('\n'), opts);
+  MailApp.sendEmail(notifyTo(), subject, lines.join('\n'), opts);
 }
 
 function esc(s) {
