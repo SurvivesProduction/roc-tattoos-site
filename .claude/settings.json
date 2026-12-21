@@ -1,0 +1,32 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(git push * main*)",
+      "Bash(git push * master*)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push --delete*)",
+      "Bash(git push * --delete*)",
+      "Bash(git push origin :*)",
+      "Bash(git push --tags*)",
+      "Bash(gh pr merge*)",
+      "Bash(gh api * --method PUT*)",
+      "Bash(gh api * -X PUT*)",
+      "Bash(gh api * --method DELETE*)",
+      "Bash(gh api * -X DELETE*)",
+      "Bash(gh api * --method PATCH*)",
+      "Bash(gh repo delete*)",
+      "Bash(gh repo edit*)",
+      "Read(.env*)",
+      "Edit(.env*)",
+      "Write(.env*)",
+      "Read(**/*credentials*)",
+      "Edit(**/*credentials*)",
+      "Write(**/*credentials*)",
+      "Read(**/secrets/**)",
+      "Read(**/.env*)",
+      "Edit(**/.env*)",
+      "Write(**/.env*)"
+    ]
+  }
+}
