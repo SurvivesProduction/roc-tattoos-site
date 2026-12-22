@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://static.cloudflareinsights.com 'sha256-wTMyOru/TSLLVwdnpzc5lnGU+GuXbun21lVYIUewauQ='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://cloudflareinsights.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://cloudflareinsights.com; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Page not found | Roc Tattoos</title>
 <meta name="robots" content="noindex">
-<script>/* 404 can be served at any path: point relative links at the site root (the github.io project path /roc-tattoos-site/, or the domain root) */
-(function(){var root=location.pathname.indexOf('/roc-tattoos-site/')===0?'/roc-tattoos-site/':'/';document.write('<base href="'+root+'">');})();</script>
+<!-- absolute paths: relative ones would break at deep 404 paths. Only the copy that matches the hosting root loads; the other 404s. -->
+<script src="/404-base.js"></script><script src="/roc-tattoos-site/404-base.js"></script>
 <meta name="theme-color" content="#0D0C0A">
 <link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
@@ -37,7 +37,7 @@
     <span class="mark">© Roc Tattoos LLC · Est. 2014 · 157 Boston Post Rd, Suite #4, North Windham, CT</span>
     <a href="tel:+18609427925">(860) 942-7925</a>
   </div>
-  <p class="credit">Website built &amp; managed by <a href="https://survivesproduction.com">SurvivesProduction.com</a></p>
+  <p class="credit">Website built &amp; managed by <a href="https://survivesproduction.com" rel="noopener">SurvivesProduction.com</a></p>
 </footer>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "f9ec860b09334f7d881d3fbf9c727b02"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
