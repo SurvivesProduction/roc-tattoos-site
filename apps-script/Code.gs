@@ -2,11 +2,18 @@
  * Roc Tattoos — booking form backend (Google Apps Script web app).
  *
  * The website POSTs JSON (Content-Type text/plain, so no CORS preflight) to this script's /exec URL.
- * Each request: one row in the "Requests" sheet, photos saved to a Drive folder, one email to NOTIFY_TO.
+ * Each request: one row in the "Requests" sheet, photos saved to a Drive folder, one email to the NOTIFY_TO script property.
  * Bound to the "Roc Tattoos — Booking Requests" Google Sheet. Setup: see SETUP.md.
  */
 
-var NOTIFY_TO = 'roc_tattoos@hotmail.com'; // the only address this script ever emails
+// The one address this script emails is NOT in the code (the repo is public). It is read at runtime from the
+// Script Property NOTIFY_TO (Apps Script: Project Settings > Script properties). If unset, no email is sent and the
+// row gets an "Email not sent" note (fail closed).
+function notifyTo() {
+  var to = PropertiesService.getScriptProperties().getProperty('NOTIFY_TO');
+  if (!to || !String(to).trim()) throw new Error('NOTIFY_TO script property is not set');
+  return String(to).trim();
+}
 var SHEET_NAME = 'Requests';
 var PHOTO_FOLDER_NAME = 'Roc Tattoos — Reference photos';
 var MAX_ATTACH_BYTES = 20 * 1024 * 1024;   // above this the email links the folder instead of attaching
@@ -15,6 +22,9 @@ var MAX_PHOTO_BYTES = 6 * 1024 * 1024;      // per photo, decoded
 var MAX_REQUEST_PHOTO_BYTES = 25 * 1024 * 1024;
 var MIN_FILL_MS = 3000;                     // faster than this after page load = bot
 var MAX_EMAILS_PER_HOUR = 30;               // beyond this, rows are still logged but no email is sent
+// Daily caps (SEC-174), counted per New York calendar day, kept in script properties under the script lock.
+var MAX_REQUESTS_PER_DAY = 60;              // accepted requests; beyond this the request is refused ({ok:false, error:'busy'}), nothing stored
+var MAX_PHOTO_BYTES_PER_DAY = 150 * 1024 * 1024; // decoded photo bytes saved to Drive per day; beyond this the request is still logged, photos are skipped
 var HEADERS = ['Received', 'Name', 'Phone', 'Artist', 'Session', 'Estimate', 'Discount', 'Preferred days',
   'Placement', 'Size', 'Budget', 'Idea', 'Photos', 'Page', 'Submission ID'];
 var ID_COL = HEADERS.indexOf('Submission ID') + 1;
@@ -49,7 +59,13 @@ function doPost(e) {
         return json({ ok: true, id: id, duplicate: true });
       }
 
-      var saved = savePhotos(p.photos, name);
+      var day = readDaySafe();
+      if (day.requests >= MAX_REQUESTS_PER_DAY) {
+        console.error('daily request cap reached (' + MAX_REQUESTS_PER_DAY + '): refused ' + id);
+        return json({ ok: false, error: 'busy' });
+      }
+      var saved = savePhotos(p.photos, name, MAX_PHOTO_BYTES_PER_DAY - day.photoBytes);
+      try { writeDay(day.key, day.requests + 1, day.photoBytes + saved.bytes); } catch (capErr) { console.error('cap counter write failed, request kept: ' + capErr); }
       // Clean values: used as-is in the email; the formula guard is added only for the sheet cells.
       var values = [
         new Date(),
@@ -146,6 +162,30 @@ function takeEmailSlot(cache) {
   return true;
 }
 
+// Per-day counters (SEC-174). Called only inside the script lock, so read-modify-write is safe.
+function dayKey() { return 'cap:' + Utilities.formatDate(new Date(), 'America/New_York', 'yyyyMMdd'); }
+
+function readDay() {
+  var props = PropertiesService.getScriptProperties();
+  var key = dayKey();
+  var v = null;
+  try { v = JSON.parse(props.getProperty(key) || 'null'); } catch (e) { v = null; }
+  return { key: key, requests: Number(v && v.r) || 0, photoBytes: Number(v && v.b) || 0 };
+}
+
+// A broken counter must never lose a lead: on any error count nothing and let the request through (fail open).
+function readDaySafe() {
+  try { return readDay(); } catch (e) { console.error('cap counter read failed, letting the request through: ' + e); return { key: '', requests: 0, photoBytes: 0 }; }
+}
+
+function writeDay(key, requests, photoBytes) {
+  var props = PropertiesService.getScriptProperties();
+  props.setProperty(key, JSON.stringify({ r: requests, b: photoBytes }));
+  // Drop counters from earlier days so the property store does not grow.
+  var all = props.getKeys ? props.getKeys() : [];
+  for (var i = 0; i < all.length; i++) if (all[i].indexOf('cap:') === 0 && all[i] !== key) props.deleteProperty(all[i]);
+}
+
 function photoRoot() {
   var props = PropertiesService.getScriptProperties();
   var fid = props.getProperty('PHOTO_FOLDER_ID');
@@ -174,9 +214,10 @@ function sniff(bytes) {
 
 // Saves only real photos (JPEG / PNG / WEBP / HEIC / HEIF by magic bytes) within the size caps.
 // The client's file name and type are ignored.
-function savePhotos(photos, name) {
+function savePhotos(photos, name, dayBudget) {
   var out = { folderUrl: '', files: [], blobs: [], bytes: 0, skipped: 0 };
   if (!photos || !Array.isArray(photos) || !photos.length) return out;
+  var budget = Math.max(0, Math.min(MAX_REQUEST_PHOTO_BYTES, dayBudget == null ? MAX_REQUEST_PHOTO_BYTES : dayBudget));
   var list = photos.slice(0, MAX_PHOTOS);
   out.skipped = photos.length - list.length;
   var folder = null;
@@ -189,7 +230,7 @@ function savePhotos(photos, name) {
     var bytes;
     try { bytes = Utilities.base64Decode(data); } catch (e) { out.skipped++; continue; }
     var kind = sniff(bytes);
-    if (!kind || bytes.length > MAX_PHOTO_BYTES || out.bytes + bytes.length > MAX_REQUEST_PHOTO_BYTES) { out.skipped++; continue; }
+    if (!kind || bytes.length > MAX_PHOTO_BYTES || out.bytes + bytes.length > budget) { out.skipped++; continue; }
     if (!folder) {
       folder = photoRoot().createFolder(stamp + ' ' + (name || 'request'));
       out.folderUrl = folder.getUrl();
@@ -234,7 +275,7 @@ function notify(values, saved, sheet) {
   html.push('<p><a href="' + esc(sheetUrl) + '">All requests (Google Sheet)</a></p>');
   var opts = { htmlBody: html.join(''), name: 'Roc Tattoos website' };
   if (attach) opts.attachments = saved.blobs;
-  MailApp.sendEmail(NOTIFY_TO, subject, lines.join('\n'), opts);
+  MailApp.sendEmail(notifyTo(), subject, lines.join('\n'), opts);
 }
 
 function esc(s) {

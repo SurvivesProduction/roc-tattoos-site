@@ -87,7 +87,7 @@ async def run_viewport(browser, base, label, width, height):
     async def block(route):
         url = route.request.url
         if url == base + 'config.js':
-            # These checks cover the FormSubmit fallback, so force an empty endpoint whatever config.js holds.
+            # These checks cover the no-endpoint case, so force an empty endpoint whatever config.js holds.
             await route.fulfill(status=200, content_type='text/javascript', body='window.ROC_ENDPOINT = "";')
         elif url.startswith(base):
             await route.continue_()
@@ -162,37 +162,14 @@ async def run_viewport(browser, base, label, width, height):
         listed = (await page.text_content('#file-list')).strip()
         check('form: drag-and-drop adds photo', n == 1 and 'dropped.png' in listed, f'files={n} list={listed!r}')
 
-        # Real submit
+        # No endpoint configured: nothing is sent anywhere, visitor is told to call
         await page.set_input_files('#references', SAMPLE)
         await set_state(page, 'Selene', 'Full', True)
         await page.check('input[name=day][value=Tue]')
-        await page.check('input[name=day][value=Sat]')
-        async with page.expect_request('https://formsubmit.co/**'):
-            await page.click('button[type=submit]')
-        await page.wait_for_timeout(300)
-        check('form: submit sends one POST to FormSubmit', len(posts) == 1, f'posts={len(posts)}')
-        check('form: fallback (no ROC_ENDPOINT) posts to formsubmit.co/roc_tattoos@hotmail.com',
-              bool(posts) and posts[0]['url'] == 'https://formsubmit.co/roc_tattoos@hotmail.com', posts[0]['url'] if posts else '')
-        if posts:
-            body = posts[0]['body']
-            ctype = posts[0]['headers'].get('content-type', '')
-            check('form: multipart encoding', 'multipart/form-data' in ctype, ctype)
-            def has(field, value=None):
-                needle = f'name="{field}"'.encode()
-                if needle not in body:
-                    return False
-                if value is None:
-                    return True
-                seg = body.split(needle, 1)[1][:400]
-                return value.encode() in seg
-            for f, v in [('name', 'Test Customer'), ('phone', '860-555-0100'), ('artist', 'Selene'),
-                         ('session', 'Full Day'), ('estimate', '$1,080 – $1,620'), ('preferred_days', 'Tue, Sat'),
-                         ('idea', 'wolf'), ('discount', 'Yes'), ('_subject', 'New session request'),
-                         ('_template', 'table')]:
-                check(f'form: payload has {f}', has(f, v))
-            check('form: payload has references file part', f'name="references"; filename="{os.path.basename(SAMPLE)}"'.encode() in body)
-            nxt = body.split(b'name="_next"', 1)[1][:200] if b'name="_next"' in body else b''
-            check('form: _next points at thanks.html', b'thanks.html' in nxt)
+        await page.click('button[type=submit]')
+        await page.wait_for_timeout(500)
+        msg = (await page.text_content('#submit-error')).strip()
+        check('form: no endpoint -> nothing sent, call-us message shown', not posts and 'call or text us' in msg, f'posts={len(posts)} msg={msg!r}')
 
     check(f'{label}: no console errors', not errors, ' | '.join(errors)[:300])
     await ctx.close()
@@ -317,7 +294,11 @@ async def apps_script_flow(browser, base):
             check('apps script: success goes to thanks.html', page.url.endswith('thanks.html'), page.url)
         else:
             await page.click('#submit-btn')
-            await page.wait_for_function("document.getElementById('submit-error').textContent.length > 0", timeout=15000)
+            # the page CSP forbids unsafe-eval, which wait_for_function needs: poll through evaluate instead
+            for _ in range(150):
+                if await page.evaluate("document.getElementById('submit-error').textContent.length > 0"):
+                    break
+                await page.wait_for_timeout(100)
             err = (await page.text_content('#submit-error')).strip()
             disabled = await page.evaluate("document.getElementById('submit-btn').disabled")
             label = (await page.text_content('#submit-btn')).strip()
@@ -449,20 +430,11 @@ async def honeypot(browser, base):
 
 
 def email_check():
-    bad = []
-    for dp, dns, fns in os.walk(ROOT):
-        if '.git' in dp.split(os.sep):
-            continue
-        for fn in fns:
-            if fn.endswith(('.html', '.js', '.css', '.md', '.gs', '.json')):
-                with open(os.path.join(dp, fn), encoding='utf-8', errors='ignore') as f:
-                    if 'theshop@' in f.read():
-                        bad.append(fn)
-    check('site: no theshop@ address left anywhere', not bad, ', '.join(bad))
+    # The notification address must not be on the public page (SEC-181). Full repo scan: tests/test_no_address.js.
     with open(os.path.join(ROOT, 'index.html'), encoding='utf-8') as f:
         h = f.read()
-    check('site: contact strip + JSON-LD use roc_tattoos@hotmail.com',
-          'mailto:roc_tattoos@hotmail.com' in h and '"email": "roc_tattoos@hotmail.com"' in h)
+    check('site: no mailto: link and no JSON-LD email in index.html',
+          'mailto:' not in h and '"email"' not in h)
 
 
 async def main():
