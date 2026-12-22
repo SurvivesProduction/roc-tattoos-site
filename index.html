@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://cloudflareinsights.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Roc Tattoos | Licensed Tattoo Shop in North Windham, CT</title>
 <meta name="description" content="Roc Tattoos, est. 2014: licensed tattoo shop at 157 Boston Post Rd, North Windham, CT. Custom work, black and grey, color and lettering. Book a session online or call (860) 942-7925.">
@@ -33,7 +35,6 @@
   "image": "https://roctattoos.com/img/logo.png",
   "url": "https://roctattoos.com/",
   "telephone": "+1-860-942-7925",
-  "email": "roc_tattoos@hotmail.com",
   "address": {
     "@type": "PostalAddress",
     "streetAddress": "157 Boston Post Rd, Suite #4",
@@ -158,10 +159,7 @@
     </div>
   </div>
 
-  <form id="booking" class="book-form" action="https://formsubmit.co/roc_tattoos@hotmail.com" method="POST" enctype="multipart/form-data">
-    <input type="hidden" name="_subject" value="New session request — Roc Tattoos website">
-    <input type="hidden" name="_template" value="table">
-    <input type="hidden" name="_next" id="f-next" value="">
+  <form id="booking" class="book-form">
     <input type="hidden" name="artist" id="f-artist" value="Roc">
     <input type="hidden" name="session" id="f-session" value="Half Day">
     <input type="hidden" name="estimate" id="f-estimate" value="$800 – $1,200">
@@ -243,7 +241,7 @@
   <div class="wrap">
     <div><h2>Visit</h2><p>157 Boston Post Rd, Suite #4<br>North Windham, CT 06256</p><p style="margin-top: 8px"><a href="https://maps.google.com/?q=157+Boston+Post+Rd+Suite+4+North+Windham+CT+06256">Get directions →</a></p></div>
     <div><h2>Hours</h2><dl class="hours"><dt>Tue</dt><dd>1 – 7 PM</dd><dt>Wed – Fri</dt><dd>1 – 8 PM</dd><dt>Sat</dt><dd>12 – 5 PM</dd><dt>Sun – Mon</dt><dd class="muted">By request</dd></dl><p class="hours-note">Walk-ins welcome any time we&rsquo;re open.</p></div>
-    <div><h2>Contact</h2><p><a href="tel:+18609427925">(860) 942-7925</a><br><a href="mailto:roc_tattoos@hotmail.com">roc_tattoos@hotmail.com</a></p></div>
+    <div><h2>Contact</h2><p><a href="tel:+18609427925">(860) 942-7925</a><br><a href="#book">Book online</a></p></div>
   </div>
 </section>
 </main>

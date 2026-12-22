@@ -9,7 +9,7 @@ One-page site for **Roc Tattoos LLC**, a licensed tattoo shop at 157 Boston Post
 | `index.html` | The whole site: header, hero logo, The Work gallery, The Artists, Book a Session form, Visit/Hours/Contact, footer |
 | `styles.css` | All styling (colors are CSS variables at the top) |
 | `config.js` | One line: the Apps Script web-app URL (`ROC_ENDPOINT`) |
-| `script.js` | Live price estimate, artist/session pickers, photo drag-and-drop, form submit (Apps Script or FormSubmit) |
+| `script.js` | Live price estimate, artist/session pickers, photo drag-and-drop, form submit (Apps Script only) |
 | `apps-script/` | Google Apps Script backend (`Code.gs`, `appsscript.json`, `SETUP.md`) |
 | `thanks.html` | Page shown after a booking request is sent |
 | `404.html` | Not-found page |
@@ -34,7 +34,7 @@ Shop hours are still a placeholder ("Call or message us for current hours"). Sea
 **Primary: Google Apps Script → Sheet + Drive + email.** When `config.js` has `window.ROC_ENDPOINT` set to the Apps Script `/exec` URL, the form sends one JSON request (Content-Type `text/plain`, so no CORS preflight). Each request:
 - adds a row to the **Requests** tab of the "Roc Tattoos — Booking Requests" Google Sheet (running list),
 - saves the reference photos to a Drive folder ("Roc Tattoos — Reference photos", one subfolder per request),
-- emails **roc_tattoos@hotmail.com** with every field and the photos attached (or a folder link if over 20 MB). It emails nobody else.
+- emails the address in the `NOTIFY_TO` Script Property (kept out of this public repo) with every field and the photos attached (or a folder link if over 20 MB). It emails nobody else.
 
 Photos are downscaled in the browser to 1600 px JPEG before sending. A `submission_id` stops double rows if someone retries. Backend code and setup: `apps-script/Code.gs`, `apps-script/SETUP.md`.
 
@@ -44,11 +44,9 @@ Safeguards in `Code.gs` (limits are constants at the top of the file):
 - If an email fails (quota, outage) the request is still saved, the customer still sees the thanks page, and the row gets an "Email not sent: …" note.
 - Text is trimmed and capped; line breaks are stripped from single-line fields; cells starting with = + - @ are stored as plain text; errors returned to the browser are generic.
 
-**Fallback: FormSubmit (until `ROC_ENDPOINT` is set).** With `ROC_ENDPOINT` empty, the form posts multipart to `https://formsubmit.co/roc_tattoos@hotmail.com`.
-- One-time activation: the first submission sends an activation email to roc_tattoos@hotmail.com, which must be clicked once.
-- 10 MB attachment cap: the form blocks bigger uploads and tells the customer.
+**No third-party form service.** If `ROC_ENDPOINT` is empty the form sends nothing and tells the visitor to call or text the shop. The form has no `action`, so it can never post anywhere but the Apps Script backend (honeypot + hourly email cap).
 
-Either way, the customer lands on `thanks.html` afterwards.
+After a successful send the customer lands on `thanks.html`.
 
 ## Custom domain
 
@@ -61,4 +59,4 @@ python3 -I tests/smoke.py
 node tests/test_code_gs.js
 ```
 
-The test serves the folder locally and blocks outside requests. It checks desktop and phone layouts, images, all 24 estimate combinations (hand-computed), the FormSubmit fallback payload, the Apps Script path (exact JSON payload, downscaled photo, success and error handling), the 404 page under both the github.io project path and a domain root, the back button after a booking (with the back/forward cache on), and the honeypot. Chrome runs behind a dead proxy so nothing leaves the machine. The Node test checks the Sheet row, the formula guard for = + - @, duplicate handling, photo type and size limits, spam traps, the hourly email cap, email failures, and that the only email goes to roc_tattoos@hotmail.com. Screenshots go to `../roc-site-shots/`.
+The test serves the folder locally and blocks outside requests. It checks desktop and phone layouts, images, all 24 estimate combinations (hand-computed), the Apps Script path (exact JSON payload, downscaled photo, success and error handling), the 404 page under both the github.io project path and a domain root, the back button after a booking (with the back/forward cache on), and the honeypot. Chrome runs behind a dead proxy so nothing leaves the machine. The Node test checks the Sheet row, the formula guard for = + - @, duplicate handling, photo type and size limits, spam traps, the hourly email cap, email failures, and that the only email goes to the `NOTIFY_TO` Script Property address (the test uses a fake one). Screenshots go to `../roc-site-shots/`.

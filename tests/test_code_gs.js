@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
 const src = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'Code.gs'), 'utf8');
-const NOTIFY = 'roc_tattoos@hotmail.com';
+const NOTIFY = 'test@example.invalid'; // fake: the real address lives only in the Apps Script property
 
 function makeEnv(opts = {}) {
   const rows = [];
@@ -12,7 +12,7 @@ function makeEnv(opts = {}) {
   const sent = [];
   const files = [];
   const cache = {};
-  const props = {};
+  const props = opts.noNotify ? {} : { NOTIFY_TO: NOTIFY };
   const logs = [];
   let folderSeq = 0;
   const folder = (name) => ({
@@ -44,13 +44,13 @@ function makeEnv(opts = {}) {
     },
     CacheService: { getScriptCache: () => ({ get: (k) => (k in cache ? cache[k] : null), put: (k, v) => { cache[k] = String(v); } }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] || null, setProperty: (k, v) => { props[k] = v; }, getKeys: () => Object.keys(props), deleteProperty: (k) => { delete props[k]; } }) },
     ContentService: {
       MimeType: { JSON: 'json' },
       createTextOutput: (t) => ({ text: t, setMimeType() { return this; } }),
     },
     Utilities: {
-      formatDate: () => '2026-12-10 2300',
+      formatDate: (d, tz, fmt) => (fmt === 'yyyyMMdd' ? (opts.day || '20261210') : fmt === 'yyyyMMddHH' ? (opts.day || '20261210') + '23' : '2026-12-10 2300'),
       // Apps Script returns SIGNED bytes (-128..127); mimic that so magic-byte checks are real.
       base64Decode: (s) => Array.from(Int8Array.from(Buffer.from(s, 'base64'))),
       newBlob: (bytes, type, name) => ({ bytes, type, name }),
@@ -58,7 +58,7 @@ function makeEnv(opts = {}) {
     console: { log() {}, info() {}, warn() {}, error: (...a) => logs.push(a.map(String).join(' ')) },
   };
   const names = Object.keys(g);
-  const api = new Function(...names, src + '\nreturn {doPost, doGet, HEADERS, NOTIFY_TO};')(...names.map((n) => g[n]));
+  const api = new Function(...names, src + '\nreturn {doPost, doGet, HEADERS, notifyTo};')(...names.map((n) => g[n]));
   return { api, rows, notes, sent, files, cache, props, logs };
 }
 
@@ -119,7 +119,7 @@ const colOf = (env, h) => env.api.HEADERS.indexOf(h);
     assert.strictEqual(env.sent.length, 1);
     const m = env.sent[0];
     assert.strictEqual(m.to, NOTIFY);
-    assert.strictEqual(env.api.NOTIFY_TO, NOTIFY);
+    assert.strictEqual(env.api.notifyTo(), NOTIFY);
     assert.strictEqual(m.args, 4);
     const allowed = ['htmlBody', 'name', 'attachments'];
     assert.deepStrictEqual(Object.keys(m.opts).filter((k) => !allowed.includes(k)), []);
@@ -275,6 +275,22 @@ const colOf = (env, h) => env.api.HEADERS.indexOf(h);
   });
 }
 {
+  const env = makeEnv({ noNotify: true });
+  const r = post(env.api, base());
+  t('NOTIFY_TO unset -> fail closed: row kept, NO email sent anywhere, note on the row', () => {
+    assert.strictEqual(r.ok, true);
+    assert.strictEqual(env.rows.length, 2);
+    assert.strictEqual(env.sent.length, 0);
+    assert.ok(/^Email not sent: NOTIFY_TO/.test(env.notes[2] || ''), JSON.stringify(env.notes));
+  });
+}
+{
+  const env = makeEnv({ noNotify: true });
+  env.props.NOTIFY_TO = '   ';
+  const r = post(env.api, base());
+  t('NOTIFY_TO blank -> also fails closed', () => { assert.strictEqual(r.ok, true); assert.strictEqual(env.sent.length, 0); });
+}
+{
   const env = makeEnv();
   const bad = JSON.parse(env.api.doPost({ postData: { contents: 'not json' } }).text);
   t('bad JSON -> {ok:false, error:"server error"} (no internals leaked)', () => assert.deepStrictEqual(bad, { ok: false, error: 'server error' }));
@@ -282,6 +298,84 @@ const colOf = (env, h) => env.api.HEADERS.indexOf(h);
   t('malformed photos field does not leak internals', () => {
     assert.ok(weird.ok === true || weird.error === 'server error' || weird.error === 'invalid request', JSON.stringify(weird));
   });
+}
+
+/* ---- daily caps (SEC-174) ---- */
+{
+  const env = makeEnv();
+  const day = () => JSON.parse(env.props['cap:20261210'] || '{}');
+  post(env.api, base());
+  t('daily counter: one accepted request is counted with its saved photo bytes', () => assert.deepStrictEqual(day(), { r: 1, b: 9 }));
+  post(env.api, base({ _honey: 'x' })); post(env.api, base({ elapsed_ms: 10 })); post(env.api, base({ name: '' }));
+  const dupId = 'roc-dup-1'; post(env.api, base({ submission_id: dupId })); post(env.api, base({ submission_id: dupId }));
+  t('daily counter: honeypot, too-fast, invalid and duplicate requests are not counted', () => assert.strictEqual(day().r, 2));
+}
+{
+  const env = makeEnv();
+  env.props['cap:20261210'] = JSON.stringify({ r: 59, b: 0 });
+  const r60 = post(env.api, base());
+  t('request cap: the 60th request of the day is accepted', () => { assert.strictEqual(r60.ok, true); assert.strictEqual(env.rows.length, 2); });
+  const rowsBefore = env.rows.length, sentBefore = env.sent.length, filesBefore = env.files.length;
+  const r61 = post(env.api, base());
+  t('request cap: the 61st is refused with {ok:false,error:"busy"}', () => assert.deepStrictEqual(r61, { ok: false, error: 'busy' }));
+  t('request cap: a refused request stores no row, no photo, no email and is logged', () => {
+    assert.strictEqual(env.rows.length, rowsBefore); assert.strictEqual(env.files.length, filesBefore); assert.strictEqual(env.sent.length, sentBefore);
+    assert.ok(env.logs.some((l) => /daily request cap/.test(l)), env.logs.join('|'));
+  });
+  t('request cap: a duplicate of an accepted request is still answered as a duplicate at the cap', () => {
+    const first = env.rows[1][env.api.HEADERS.indexOf('Submission ID')];
+    assert.strictEqual(post(env.api, base({ submission_id: first })).duplicate, true);
+  });
+  t('request cap: the refused request left the counter at 60', () => assert.strictEqual(JSON.parse(env.props['cap:20261210']).r, 60));
+  env.opts = null;
+}
+{
+  const env = makeEnv({ day: '20261210' });
+  env.props['cap:20261209'] = JSON.stringify({ r: 60, b: 1 });
+  env.props['cap:20261210'] = JSON.stringify({ r: 60, b: 0 });
+  const refused = post(env.api, base());
+  t('day rollover setup: today is at the cap, so refused', () => assert.strictEqual(refused.error, 'busy'));
+}
+{
+  const o = { day: '20261211' };
+  const env = makeEnv(o);
+  env.props['cap:20261210'] = JSON.stringify({ r: 60, b: 150 * MB });
+  const r = post(env.api, base());
+  t('day rollover: a new day starts at zero and the old counter is deleted', () => {
+    assert.strictEqual(r.ok, true);
+    assert.deepStrictEqual(Object.keys(env.props).filter((k) => k.startsWith('cap:')), ['cap:20261211']);
+  });
+}
+{
+  const env = makeEnv();
+  env.props['cap:20261210'] = JSON.stringify({ r: 3, b: 150 * MB });
+  const r = post(env.api, base());
+  t('photo cap: at the daily byte cap the request is still logged, with no photos', () => {
+    assert.strictEqual(r.ok, true); assert.strictEqual(env.rows.length, 2); assert.strictEqual(env.files.length, 0);
+    assert.strictEqual(env.rows[1][env.api.HEADERS.indexOf('Photos')], 'No photos');
+  });
+  t('photo cap: the email says photos were skipped and asks to text them', () => {
+    assert.strictEqual(env.sent.length, 1); assert.ok(/1 photo\(s\) skipped/.test(env.sent[0].body), env.sent[0].body);
+  });
+}
+{
+  const env = makeEnv();
+  env.props['cap:20261210'] = JSON.stringify({ r: 3, b: 150 * MB - 8 * MB });
+  const r = post(env.api, base({ photos: [{ data: sizedJpeg(5 * MB) }, { data: sizedJpeg(5 * MB) }] }));
+  t('photo cap: only the photos that fit under the remaining daily bytes are saved', () => {
+    assert.strictEqual(r.ok, true); assert.strictEqual(env.files.length, 1);
+    assert.strictEqual(JSON.parse(env.props['cap:20261210']).b, 150 * MB - 3 * MB);
+  });
+}
+{
+  const r0 = (() => { const e2 = makeEnv(); e2.props['cap:20261210'] = '{not json'; return post(e2.api, base()); })();
+  t('a corrupt counter is treated as zero, not a crash (again)', () => assert.strictEqual(r0.ok, true));
+}
+{
+  const env = makeEnv();
+  env.props['cap:20261210'] = '{not json';
+  const r = post(env.api, base());
+  t('a corrupt counter is treated as zero, not a crash', () => assert.strictEqual(r.ok, true));
 }
 
 console.log(`\n${passed}/${total} Code.gs checks passed`);
