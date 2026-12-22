@@ -294,7 +294,11 @@ async def apps_script_flow(browser, base):
             check('apps script: success goes to thanks.html', page.url.endswith('thanks.html'), page.url)
         else:
             await page.click('#submit-btn')
-            await page.wait_for_function("document.getElementById('submit-error').textContent.length > 0", timeout=15000)
+            # the page CSP forbids unsafe-eval, which wait_for_function needs: poll through evaluate instead
+            for _ in range(150):
+                if await page.evaluate("document.getElementById('submit-error').textContent.length > 0"):
+                    break
+                await page.wait_for_timeout(100)
             err = (await page.text_content('#submit-error')).strip()
             disabled = await page.evaluate("document.getElementById('submit-btn').disabled")
             label = (await page.text_content('#submit-btn')).strip()
