@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
 const src = fs.readFileSync(path.join(__dirname, '..', 'apps-script', 'Code.gs'), 'utf8');
-const NOTIFY = 'roc_tattoos@hotmail.com';
+const NOTIFY = 'test@example.invalid'; // fake: the real address lives only in the Apps Script property
 
 function makeEnv(opts = {}) {
   const rows = [];
@@ -12,7 +12,7 @@ function makeEnv(opts = {}) {
   const sent = [];
   const files = [];
   const cache = {};
-  const props = {};
+  const props = opts.noNotify ? {} : { NOTIFY_TO: NOTIFY };
   const logs = [];
   let folderSeq = 0;
   const folder = (name) => ({
@@ -58,7 +58,7 @@ function makeEnv(opts = {}) {
     console: { log() {}, info() {}, warn() {}, error: (...a) => logs.push(a.map(String).join(' ')) },
   };
   const names = Object.keys(g);
-  const api = new Function(...names, src + '\nreturn {doPost, doGet, HEADERS, NOTIFY_TO};')(...names.map((n) => g[n]));
+  const api = new Function(...names, src + '\nreturn {doPost, doGet, HEADERS, notifyTo};')(...names.map((n) => g[n]));
   return { api, rows, notes, sent, files, cache, props, logs };
 }
 
@@ -119,7 +119,7 @@ const colOf = (env, h) => env.api.HEADERS.indexOf(h);
     assert.strictEqual(env.sent.length, 1);
     const m = env.sent[0];
     assert.strictEqual(m.to, NOTIFY);
-    assert.strictEqual(env.api.NOTIFY_TO, NOTIFY);
+    assert.strictEqual(env.api.notifyTo(), NOTIFY);
     assert.strictEqual(m.args, 4);
     const allowed = ['htmlBody', 'name', 'attachments'];
     assert.deepStrictEqual(Object.keys(m.opts).filter((k) => !allowed.includes(k)), []);
@@ -273,6 +273,22 @@ const colOf = (env, h) => env.api.HEADERS.indexOf(h);
     assert.ok(/^Email not sent: /.test(env.notes[2] || ''), JSON.stringify(env.notes));
     assert.ok(env.logs.length >= 1);
   });
+}
+{
+  const env = makeEnv({ noNotify: true });
+  const r = post(env.api, base());
+  t('NOTIFY_TO unset -> fail closed: row kept, NO email sent anywhere, note on the row', () => {
+    assert.strictEqual(r.ok, true);
+    assert.strictEqual(env.rows.length, 2);
+    assert.strictEqual(env.sent.length, 0);
+    assert.ok(/^Email not sent: NOTIFY_TO/.test(env.notes[2] || ''), JSON.stringify(env.notes));
+  });
+}
+{
+  const env = makeEnv({ noNotify: true });
+  env.props.NOTIFY_TO = '   ';
+  const r = post(env.api, base());
+  t('NOTIFY_TO blank -> also fails closed', () => { assert.strictEqual(r.ok, true); assert.strictEqual(env.sent.length, 0); });
 }
 {
   const env = makeEnv();
