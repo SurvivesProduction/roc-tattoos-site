@@ -9,7 +9,7 @@ One-page site for **Roc Tattoos LLC**, a licensed tattoo shop at 157 Boston Post
 | `index.html` | The whole site: header, hero logo, The Work gallery, The Artists, Book a Session form, Visit/Hours/Contact, footer |
 | `styles.css` | All styling (colors are CSS variables at the top) |
 | `config.js` | One line: the Apps Script web-app URL (`ROC_ENDPOINT`) |
-| `script.js` | Live price estimate, artist/session pickers, photo drag-and-drop, form submit (Apps Script or FormSubmit) |
+| `script.js` | Live price estimate, artist/session pickers, photo drag-and-drop, form submit (Apps Script only) |
 | `apps-script/` | Google Apps Script backend (`Code.gs`, `appsscript.json`, `SETUP.md`) |
 | `thanks.html` | Page shown after a booking request is sent |
 | `404.html` | Not-found page |
@@ -44,11 +44,9 @@ Safeguards in `Code.gs` (limits are constants at the top of the file):
 - If an email fails (quota, outage) the request is still saved, the customer still sees the thanks page, and the row gets an "Email not sent: …" note.
 - Text is trimmed and capped; line breaks are stripped from single-line fields; cells starting with = + - @ are stored as plain text; errors returned to the browser are generic.
 
-**Fallback: FormSubmit (until `ROC_ENDPOINT` is set).** With `ROC_ENDPOINT` empty, the form posts multipart to `https://formsubmit.co/roc_tattoos@hotmail.com`.
-- One-time activation: the first submission sends an activation email to roc_tattoos@hotmail.com, which must be clicked once.
-- 10 MB attachment cap: the form blocks bigger uploads and tells the customer.
+**No third-party form service.** If `ROC_ENDPOINT` is empty the form sends nothing and tells the visitor to call or text the shop. The form has no `action`, so it can never post anywhere but the Apps Script backend (honeypot + hourly email cap).
 
-Either way, the customer lands on `thanks.html` afterwards.
+After a successful send the customer lands on `thanks.html`.
 
 ## Custom domain
 

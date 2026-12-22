@@ -18,7 +18,7 @@ const NAMES = { Jeremy: 'Roc', Selene: 'Selene', Alex: 'Alex Night', Match: 'Mat
 const SESSIONS = { Hour: ['By the Hour', 1, 1], Half: ['Half Day', 4, 6], Full: ['Full Day', 8, 12] };
 const DISCOUNT = 0.10;
 const MINIMUM = 85;
-const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // FormSubmit attachment cap
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // photo total shown in the file list (photos are downscaled before sending)
 
 const state = { artist: 'Jeremy', session: 'Half', discount: false };
 const PAGE_LOADED_AT = Date.now(); // sent as elapsed_ms: very fast submits are treated as bots
@@ -109,12 +109,11 @@ drop.addEventListener('drop', (e) => {
 /* ---- Submit ----
  * If config.js sets ROC_ENDPOINT (Apps Script /exec URL): send JSON (text/plain, no CORS preflight)
  * with downscaled photos -> Sheet row + Drive folder + email to the shop.
- * If it is empty: plain multipart POST to FormSubmit (emails the shop, 10 MB attachment cap).
+ * If it is empty: nothing is sent; the visitor is told to call or text the shop.
  */
 const form = $('#booking');
 const submitBtn = $('#submit-btn');
 const submitError = $('#submit-error');
-$('#f-next').value = new URL('thanks.html', location.href).href;
 
 const MAX_EDGE = 1600;          // longest side after downscaling
 const JPEG_QUALITY = 0.82;
@@ -231,25 +230,20 @@ async function sendToScript(url) {
 }
 
 form.addEventListener('submit', (e) => {
+  e.preventDefault(); // never a native form post: the only destination is the Apps Script backend
   render();
   $('#f-days').value = Array.from(form.querySelectorAll('input[name="day"]:checked')).map((i) => i.value).join(', ');
   const url = endpoint();
-  if (url) {
-    e.preventDefault();
-    if (submitBtn.disabled) return;
-    if (field('_honey')) { // hidden field only bots fill in: fake success, send nothing
-      location.href = new URL('thanks.html', location.href).href;
-      return;
-    }
-    sendToScript(url);
+  if (!url) {
+    submitError.textContent = 'Online requests are temporarily unavailable. Please call or text us at (860) 942-7925.';
     return;
   }
-  // FormSubmit fallback: keep the 10 MB attachment cap.
-  if (totalBytes() > MAX_UPLOAD_BYTES) {
-    e.preventDefault();
-    showFiles();
-    fileError.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  if (submitBtn.disabled) return;
+  if (field('_honey')) { // hidden field only bots fill in: fake success, send nothing
+    location.href = new URL('thanks.html', location.href).href;
+    return;
   }
+  sendToScript(url);
 });
 
 // Back button after a booking: the browser may restore this page from its cache with the

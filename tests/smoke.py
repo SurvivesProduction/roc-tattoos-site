@@ -87,7 +87,7 @@ async def run_viewport(browser, base, label, width, height):
     async def block(route):
         url = route.request.url
         if url == base + 'config.js':
-            # These checks cover the FormSubmit fallback, so force an empty endpoint whatever config.js holds.
+            # These checks cover the no-endpoint case, so force an empty endpoint whatever config.js holds.
             await route.fulfill(status=200, content_type='text/javascript', body='window.ROC_ENDPOINT = "";')
         elif url.startswith(base):
             await route.continue_()
@@ -162,37 +162,14 @@ async def run_viewport(browser, base, label, width, height):
         listed = (await page.text_content('#file-list')).strip()
         check('form: drag-and-drop adds photo', n == 1 and 'dropped.png' in listed, f'files={n} list={listed!r}')
 
-        # Real submit
+        # No endpoint configured: nothing is sent anywhere, visitor is told to call
         await page.set_input_files('#references', SAMPLE)
         await set_state(page, 'Selene', 'Full', True)
         await page.check('input[name=day][value=Tue]')
-        await page.check('input[name=day][value=Sat]')
-        async with page.expect_request('https://formsubmit.co/**'):
-            await page.click('button[type=submit]')
-        await page.wait_for_timeout(300)
-        check('form: submit sends one POST to FormSubmit', len(posts) == 1, f'posts={len(posts)}')
-        check('form: fallback (no ROC_ENDPOINT) posts to formsubmit.co/roc_tattoos@hotmail.com',
-              bool(posts) and posts[0]['url'] == 'https://formsubmit.co/roc_tattoos@hotmail.com', posts[0]['url'] if posts else '')
-        if posts:
-            body = posts[0]['body']
-            ctype = posts[0]['headers'].get('content-type', '')
-            check('form: multipart encoding', 'multipart/form-data' in ctype, ctype)
-            def has(field, value=None):
-                needle = f'name="{field}"'.encode()
-                if needle not in body:
-                    return False
-                if value is None:
-                    return True
-                seg = body.split(needle, 1)[1][:400]
-                return value.encode() in seg
-            for f, v in [('name', 'Test Customer'), ('phone', '860-555-0100'), ('artist', 'Selene'),
-                         ('session', 'Full Day'), ('estimate', '$1,080 – $1,620'), ('preferred_days', 'Tue, Sat'),
-                         ('idea', 'wolf'), ('discount', 'Yes'), ('_subject', 'New session request'),
-                         ('_template', 'table')]:
-                check(f'form: payload has {f}', has(f, v))
-            check('form: payload has references file part', f'name="references"; filename="{os.path.basename(SAMPLE)}"'.encode() in body)
-            nxt = body.split(b'name="_next"', 1)[1][:200] if b'name="_next"' in body else b''
-            check('form: _next points at thanks.html', b'thanks.html' in nxt)
+        await page.click('button[type=submit]')
+        await page.wait_for_timeout(500)
+        msg = (await page.text_content('#submit-error')).strip()
+        check('form: no endpoint -> nothing sent, call-us message shown', not posts and 'call or text us' in msg, f'posts={len(posts)} msg={msg!r}')
 
     check(f'{label}: no console errors', not errors, ' | '.join(errors)[:300])
     await ctx.close()
