@@ -192,6 +192,7 @@ input, select, textarea, button { font: inherit; }
 .visit .wrap { padding-top: 80px; padding-bottom: 80px; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 32px; }
 .visit h2 { margin: 0 0 12px; font-family: var(--display); font-weight: 700; font-size: 40px; line-height: 1; }
 .visit p { margin: 0; }
+.visit .directions { margin-top: 8px; }
 .visit .muted { color: var(--text-2); }
 .hours { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 0; }
 .hours dt { color: var(--text-2); }

@@ -317,7 +317,7 @@ async def apps_script_flow(browser, base):
             check('apps script: success goes to thanks.html', page.url.endswith('thanks.html'), page.url)
         else:
             await page.click('#submit-btn')
-            await page.wait_for_function("document.getElementById('submit-error').textContent.length > 0", timeout=15000)
+            await page.wait_for_selector('#submit-error:not(:empty)', timeout=15000)  # selector, not eval: the page CSP forbids string eval
             err = (await page.text_content('#submit-error')).strip()
             disabled = await page.evaluate("document.getElementById('submit-btn').disabled")
             label = (await page.text_content('#submit-btn')).strip()
