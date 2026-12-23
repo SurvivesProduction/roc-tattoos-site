@@ -55,6 +55,8 @@ input, select, textarea, button { font: inherit; }
 .site-nav a { color: var(--text); text-decoration: none; }
 .site-nav a:hover { color: var(--gold); }
 .site-nav .btn-gold { padding: 12px 22px; color: var(--bg); }
+/* touch targets: plain nav, Instagram and footer links are at least 44px tall */
+.site-nav a:not(.btn), .site-footer .wrap a, a.ig { display: inline-flex; align-items: center; gap: 0.3em; min-height: 44px; }
 
 /* Hero */
 .hero { background: #000; border-bottom: 1px solid var(--line); }
@@ -159,7 +161,7 @@ input, select, textarea, button { font: inherit; }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--text-2); }
 .field input, .field select, .field textarea { background: var(--panel); border: 1px solid var(--line-2); color: var(--text); padding: 13px 14px; border-radius: 0; width: 100%; }
 .field textarea { resize: vertical; }
-.field input::placeholder, .field textarea::placeholder { color: #7D7563; }
+.field input::placeholder, .field textarea::placeholder { color: #8C846F; }
 .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--gold); outline: none; }
 .req { color: var(--gold); }
 
