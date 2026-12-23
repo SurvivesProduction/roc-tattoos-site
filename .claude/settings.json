@@ -74,7 +74,22 @@
       "Bash(*gh api*-X post*)",
       "Bash(*gh api*--method post*)",
       "Bash(*gh api*-X delete*)",
-      "Bash(*gh api*--method delete*)"
+      "Bash(*gh api*--method delete*)",
+      "Bash(git push origin main:*)",
+      "Bash(git push:* --force*)",
+      "Bash(git push:* -f*)",
+      "Bash(git push origin --delete:*)"
+    ],
+    "allow": [
+      "Bash(git push origin crew/:*)",
+      "Bash(git push origin cloud/:*)",
+      "Bash(git push -u origin crew/:*)",
+      "Bash(git ls-remote:*)",
+      "Bash(git rev-parse:*)",
+      "Bash(git status:*)",
+      "Bash(git log:*)",
+      "Bash(git diff:*)",
+      "Bash(git fetch:*)"
     ]
   }
 }
