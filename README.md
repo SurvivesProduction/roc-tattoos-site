@@ -15,6 +15,10 @@ One-page site for **Roc Tattoos LLC**, a licensed tattoo shop at 157 Boston Post
 | `404.html` | Not-found page |
 | `img/` | Logo, monogram, favicons; `img/work/` has each artist's photos (full-size `.jpg` for the viewer, `-thumb.webp` for the grid) |
 | `tests/smoke.py` | Playwright smoke test (layout, images, estimate math, both form paths) |
+| `tests/gallery.py`, `tests/hours.py` | Playwright checks for the photo viewer and the open-now line |
+| `tests/test_csp.py`, `tests/test_seo.py`, `tests/test_portable.py` | Static checks (stdlib only): CSP, meta tags/links/robots/sitemap/hours, portability |
+| `tests/test_csp_browser.py`, `tests/test_mobile.py` | Playwright: no CSP violations; phone widths, touch targets, placeholder contrast |
+| `docs/bughunt-1223/findings.md` | Bug-hunt findings table (2026-12-23) |
 | `tests/test_code_gs.js` | Node test of `Code.gs` with stubbed Google services |
 
 ## Changing prices, minimum or discount
@@ -58,7 +62,14 @@ The site starts at `https://survivesproduction.github.io/roc-tattoos-site/`. To 
 
 ```
 python3 -I tests/smoke.py
+python3 -I tests/gallery.py
+python3 -I tests/hours.py
+python3 -I tests/test_csp_browser.py
+python3 -I tests/test_mobile.py
+python3 -I tests/test_csp.py
+python3 -I tests/test_seo.py
+python3 -I tests/test_portable.py
 node tests/test_code_gs.js
 ```
 
-The test serves the folder locally and blocks outside requests. It checks desktop and phone layouts, images, all 24 estimate combinations (hand-computed), the FormSubmit fallback payload, the Apps Script path (exact JSON payload, downscaled photo, success and error handling), the 404 page under both the github.io project path and a domain root, the back button after a booking (with the back/forward cache on), and the honeypot. Chrome runs behind a dead proxy so nothing leaves the machine. The Node test checks the Sheet row, the formula guard for = + - @, duplicate handling, photo type and size limits, spam traps, the hourly email cap, email failures, and that the only email goes to roc_tattoos@hotmail.com. Screenshots go to `../roc-site-shots/`.
+The test serves the folder locally and blocks outside requests. It checks desktop and phone layouts, images, all 24 estimate combinations (hand-computed), the FormSubmit fallback payload, the Apps Script path (exact JSON payload, downscaled photo, success and error handling), the 404 page under both the github.io project path and a domain root, the back button after a booking (with the back/forward cache on), and the honeypot. Set `ROC_CHROME` to use a different Chrome binary (default `/usr/bin/google-chrome`). Chrome runs behind a dead proxy so nothing leaves the machine. The Node test checks the Sheet row, the formula guard for = + - @, duplicate handling, photo type and size limits, spam traps, the hourly email cap, email failures, and that the only email goes to roc_tattoos@hotmail.com. Screenshots go to `../roc-site-shots/`.
