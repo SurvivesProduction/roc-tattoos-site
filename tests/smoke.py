@@ -18,7 +18,7 @@ from playwright.async_api import async_playwright
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHOTS = os.path.join(os.path.dirname(ROOT), 'roc-site-shots')
-CHROME = '/usr/bin/google-chrome'
+CHROME = os.environ.get('ROC_CHROME', '/usr/bin/google-chrome')
 SAMPLE = '/home/claude/roc/img/wolf.jpg'
 if not os.path.exists(SAMPLE):
     SAMPLE = os.path.join(ROOT, 'img', 'work', 'roc-lettering.jpg')
