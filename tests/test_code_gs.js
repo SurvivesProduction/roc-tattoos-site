@@ -22,7 +22,8 @@ function makeEnv(opts = {}) {
     createFolder(n) { return folder(n); },
     createFile(blob) { files.push(blob); return { getUrl: () => 'https://drive.google.com/file/d/' + files.length }; },
   });
-  const sheet = {
+  const extraSheets = {}; // other tabs (e.g. "Dropped") are separate, so `rows` stays the Requests tab
+  const makeSheet = (rows) => ({
     getLastRow: () => rows.length,
     appendRow: (r) => rows.push(r),
     getRange: (r, c, nr = 1, nc = 1) => ({
@@ -32,9 +33,11 @@ function makeEnv(opts = {}) {
     }),
     setFrozenRows() {},
     getParent: () => ({ getUrl: () => 'https://docs.google.com/spreadsheets/d/TEST' }),
-  };
+  });
+  const sheet = makeSheet(rows);
+  const sheetNamed = (n) => (n === 'Requests' ? sheet : (extraSheets[n] = extraSheets[n] || makeSheet([])));
   const g = {
-    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: () => sheet, insertSheet: () => sheet }) },
+    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: (n) => sheetNamed(n), insertSheet: (n) => sheetNamed(n) }) },
     DriveApp: { createFolder: (n) => folder(n), getFolderById: () => { throw new Error('gone'); } },
     MailApp: {
       sendEmail: function (to, subject, body, o) {
@@ -257,7 +260,7 @@ const colOf = (env, h) => env.api.HEADERS.indexOf(h);
 }
 {
   const env = makeEnv();
-  for (let i = 0; i < 31; i++) post(env.api, base({ photos: [] }));
+  for (let i = 0; i < 31; i++) post(env.api, base({ photos: [], phone: '860-555-' + (1000 + i), idea: 'Idea number ' + i }));
   t('hourly cap: 30 emails, 31st request still logged with a note', () => {
     assert.strictEqual(env.sent.length, 30);
     assert.strictEqual(env.rows.length, 32);

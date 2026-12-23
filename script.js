@@ -123,6 +123,37 @@ const MAX_PAYLOAD = 20 * 1024 * 1024;        // total base64 photo data cap
 
 function endpoint() { return (window.ROC_ENDPOINT || '').trim(); }
 
+/* ---- Spam protection (server side: apps-script/Code.gs, docs/spam-protection.md) ---- */
+// Random id kept in this browser. Forgeable, so it only slows down naive repeats.
+function visitorId() {
+  try {
+    let v = localStorage.getItem('roc_visitor');
+    if (!v) { v = 'v-' + Math.random().toString(36).slice(2, 12); localStorage.setItem('roc_visitor', v); }
+    return v;
+  } catch (err) { return ''; }
+}
+
+// Optional Cloudflare Turnstile. OFF unless config.js sets window.ROC_TURNSTILE = { enabled: true, siteKey: '...' }.
+// Noah adds the key.
+const TS = window.ROC_TURNSTILE || {};
+const turnstileOn = TS.enabled === true && typeof TS.siteKey === 'string' && TS.siteKey.trim() !== '' && !!endpoint();
+let turnstileWidget = null;
+if (turnstileOn) {
+  const box = document.createElement('div');
+  box.id = 'turnstile-box';
+  submitBtn.parentNode.insertBefore(box, submitBtn);
+  window.rocTurnstileReady = () => {
+    turnstileWidget = window.turnstile.render(box, { sitekey: TS.siteKey.trim() });
+  };
+  const ts = document.createElement('script');
+  ts.src = TS.scriptUrl || 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=rocTurnstileReady';
+  ts.async = true;
+  document.head.appendChild(ts);
+}
+function turnstileToken() {
+  return turnstileOn && turnstileWidget !== null && window.turnstile ? String(window.turnstile.getResponse(turnstileWidget) || '') : '';
+}
+
 function newId() {
   return 'roc-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
 }
@@ -194,8 +225,15 @@ async function sendToScript(url) {
     if (skipped.length) {
       fileError.textContent = 'Couldn\'t attach: ' + skipped.join(', ') + ' (too large or unsupported). We\'ll ask for them by text.';
     }
+    if (turnstileOn && !turnstileToken()) {
+      submitError.textContent = 'Please complete the check above the button, then press the button again.';
+      setSending(false);
+      return;
+    }
     if (!form.dataset.submissionId) form.dataset.submissionId = newId();
     const payload = {
+      visitor_id: visitorId(),
+      turnstile_token: turnstileToken(),
       submission_id: form.dataset.submissionId,
       _honey: field('_honey'),
       elapsed_ms: Date.now() - PAGE_LOADED_AT,
@@ -227,6 +265,7 @@ async function sendToScript(url) {
   } catch (err) {
     submitError.textContent = 'Sorry, your request didn\'t go through. Please try again, or call or text us at (860) 942-7925.';
     setSending(false);
+    if (turnstileOn && turnstileWidget !== null && window.turnstile) window.turnstile.reset(turnstileWidget); // tokens are single-use
   }
 }
 
