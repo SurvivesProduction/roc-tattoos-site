@@ -15,12 +15,13 @@ function makeEnv(opts = {}) {
   const props = opts.noNotify ? {} : { NOTIFY_TO: NOTIFY };
   const logs = [];
   let folderSeq = 0;
+  let createCalls = 0;
   const folder = (name) => ({
     id: 'f' + (++folderSeq), name,
     getId() { return this.id; },
     getUrl() { return 'https://drive.google.com/drive/folders/' + this.id; },
     createFolder(n) { return folder(n); },
-    createFile(blob) { if (opts.fileThrows) throw new Error('Exceeded maximum storage quota'); files.push(blob); return { getUrl: () => 'https://drive.google.com/file/d/' + files.length }; },
+    createFile(blob) { createCalls++; if (opts.fileThrowsAt && createCalls === opts.fileThrowsAt) throw new Error('Exceeded maximum storage quota'); if (opts.fileThrows) throw new Error('Exceeded maximum storage quota'); files.push(blob); return { getUrl: () => 'https://drive.google.com/file/d/' + files.length }; },
   });
   const sheet = {
     getLastRow: () => rows.length,
@@ -259,6 +260,33 @@ for (const [label, o] of [['Drive folder create throws', { driveThrows: true }],
   const r = post(env.api, base({ photos: [] }));
   t('no photos sent: Drive being down changes nothing, row says "No photos", no failure wording', () => {
     assert.strictEqual(r.ok, true); assert.strictEqual(env.rows[1][colOf(env, 'Photos')], 'No photos'); assert.ok(!/fail/i.test(env.sent[0].body));
+  });
+}
+
+/* ---- Drive fails in the MIDDLE of the photo loop: keep what was saved (review 2026-12-25 gap) ---- */
+{
+  const env = makeEnv({ fileThrowsAt: 2 });
+  const photos = [1000, 2000, 3000].map((n) => ({ name: 'x.jpg', type: 'image/jpeg', data: sizedJpeg(n) }));
+  const r = post(env.api, base({ submission_id: 'roc-midloop-1', photos }));
+  const cell = String(env.rows[1] && env.rows[1][colOf(env, 'Photos')]);
+  t('mid-loop failure (2nd of 3): request answered ok:true', () => assert.strictEqual(r.ok, true, JSON.stringify(r)));
+  t('mid-loop failure: the lead row is written exactly once', () => { assert.strictEqual(env.rows.length, 2); assert.strictEqual(env.rows[1][colOf(env, 'Submission ID')], 'roc-midloop-1'); });
+  t('mid-loop failure: only photo 1 was saved', () => assert.strictEqual(env.files.length, 1));
+  t('mid-loop failure: the Photos cell still holds the saved folder link', () => assert.ok(cell.startsWith('https://drive.google.com/drive/folders/'), cell));
+  t('mid-loop failure: the Photos cell says "1 of 3 photos saved"', () => assert.ok(/1 of 3 photos saved/i.test(cell), cell));
+  t('mid-loop failure: the saved photo bytes (1000) are counted in the daily byte budget', () => assert.strictEqual(JSON.parse(env.props['cap:20261210'] || '{}').b, 1000, env.props['cap:20261210']));
+  t('mid-loop failure: one email to the owner saying 1 of 3 saved and to ask the customer to text the rest', () => {
+    assert.strictEqual(env.sent.length, 1);
+    assert.ok(/1 of 3 photos saved/i.test(env.sent[0].body) && /text the rest/i.test(env.sent[0].body), env.sent[0].body);
+  });
+  t('mid-loop failure: exactly one error log line, with the submission id and the error and no name or phone', () => {
+    assert.strictEqual(env.logs.length, 1, env.logs.join('|'));
+    assert.ok(env.logs[0].includes('roc-midloop-1') && /storage quota/.test(env.logs[0]), env.logs[0]);
+    assert.ok(!/Test Customer|860|555/.test(env.logs[0]), env.logs[0]);
+  });
+  t('mid-loop failure: a retry with the same id is a duplicate (no second row, no second email)', () => {
+    assert.strictEqual(post(env.api, base({ submission_id: 'roc-midloop-1', photos })).duplicate, true);
+    assert.strictEqual(env.rows.length, 2); assert.strictEqual(env.sent.length, 1);
   });
 }
 
