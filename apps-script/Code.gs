@@ -72,6 +72,7 @@ function doPost(e) {
         console.error('savePhotos failed for ' + id + ': ' + (photoErr && photoErr.stack || photoErr));
         saved = { folderUrl: '', files: [], blobs: [], bytes: 0, skipped: 0, failed: true };
       }
+      if (saved.failed && saved.error) console.error('savePhotos failed for ' + id + ': ' + (saved.error && saved.error.message || saved.error));
       try { writeDay(day.key, day.requests + 1, day.photoBytes + saved.bytes); } catch (capErr) { console.error('cap counter write failed, request kept: ' + capErr); }
       // Clean values: used as-is in the email; the formula guard is added only for the sheet cells.
       var values = [
@@ -87,7 +88,7 @@ function doPost(e) {
         line(p.size, 200),
         line(p.budget, 200),
         multi(p.idea, 4000),
-        saved.folderUrl || (saved.failed ? 'Photo save FAILED' : 'No photos'),
+        saved.folderUrl ? (saved.failed ? saved.folderUrl + ' (' + saved.files.length + ' of ' + saved.attempted + ' photos saved)' : saved.folderUrl) : (saved.failed ? 'Photo save FAILED' : 'No photos'),
         line(p.page_url, 200),
         id
       ];
@@ -244,7 +245,12 @@ function savePhotos(photos, name, dayBudget) {
     }
     var fname = 'photo-' + (out.files.length + 1) + '.' + kind.ext;
     var blob = Utilities.newBlob(bytes, kind.type, fname);
-    var file = folder.createFile(blob);
+    var file;
+    try { file = folder.createFile(blob); } catch (fileErr) {
+      // Keep the photos already saved (and count their bytes); stop here and flag it for the row, email and log.
+      out.failed = true; out.error = fileErr; out.attempted = photos.length;
+      break;
+    }
     out.files.push({ name: fname, url: file.getUrl() });
     out.blobs.push(blob);
     out.bytes += bytes.length;
@@ -270,6 +276,11 @@ function notify(values, saved, sheet) {
     var note = attach ? saved.files.length + ' reference photo(s) attached.' : saved.files.length + ' reference photo(s) — too large to attach, open the folder:';
     lines.push('', note, 'Photos folder: ' + saved.folderUrl);
     html.push('<p>' + esc(note) + ' <a href="' + esc(saved.folderUrl) + '">Open photos folder</a></p>');
+    if (saved.failed) {
+      var part = 'Only ' + saved.files.length + ' of ' + saved.attempted + ' photos saved (Drive error). Ask the customer to text the rest.';
+      lines.push(part);
+      html.push('<p><b>' + esc(part) + '</b></p>');
+    }
   } else if (saved.failed) {
     var fail = 'Reference photos FAILED to save (Drive error). Ask the customer to text them.';
     lines.push('', fail);
