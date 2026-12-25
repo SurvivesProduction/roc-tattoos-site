@@ -20,7 +20,7 @@ function makeEnv(opts = {}) {
     getId() { return this.id; },
     getUrl() { return 'https://drive.google.com/drive/folders/' + this.id; },
     createFolder(n) { return folder(n); },
-    createFile(blob) { files.push(blob); return { getUrl: () => 'https://drive.google.com/file/d/' + files.length }; },
+    createFile(blob) { if (opts.fileThrows) throw new Error('Exceeded maximum storage quota'); files.push(blob); return { getUrl: () => 'https://drive.google.com/file/d/' + files.length }; },
   });
   const sheet = {
     getLastRow: () => rows.length,
@@ -35,7 +35,7 @@ function makeEnv(opts = {}) {
   };
   const g = {
     SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: () => sheet, insertSheet: () => sheet }) },
-    DriveApp: { createFolder: (n) => folder(n), getFolderById: () => { throw new Error('gone'); } },
+    DriveApp: { createFolder: (n) => { if (opts.driveThrows) throw new Error('Service error: Drive'); return folder(n); }, getFolderById: () => { throw new Error('gone'); } },
     MailApp: {
       sendEmail: function (to, subject, body, o) {
         if (opts.mailThrows) throw new Error('Service invoked too many times for one day: email.');
@@ -232,6 +232,33 @@ const colOf = (env, h) => env.api.HEADERS.indexOf(h);
   t('request photo total capped at 25 MB (4 of 5.5 MB kept)', () => {
     assert.strictEqual(env.files.length, 4);
     assert.ok(env.sent[0].body.includes('1 photo(s) skipped'));
+  });
+}
+
+/* ---- savePhotos failure must not lose the lead (bughunt 2026-12-25 item 1) ---- */
+for (const [label, o] of [['Drive folder create throws', { driveThrows: true }], ['Drive file create throws (quota)', { fileThrows: true }]]) {
+  const env = makeEnv(o);
+  const r = post(env.api, base({ submission_id: 'roc-photofail-1' }));
+  t(label + ': request still answered ok:true (visitor sees success)', () => assert.strictEqual(r.ok, true, JSON.stringify(r)));
+  t(label + ': the lead row is written with name, phone and submission id', () => {
+    assert.strictEqual(env.rows.length, 2);
+    assert.strictEqual(env.rows[1][colOf(env, 'Name')], 'Test Customer');
+    assert.strictEqual(env.rows[1][colOf(env, 'Phone')], '860-555-0100');
+    assert.strictEqual(env.rows[1][colOf(env, 'Submission ID')], 'roc-photofail-1');
+  });
+  t(label + ': the Photos cell says the photo save failed (not "No photos")', () => assert.ok(/fail/i.test(String(env.rows[1] && env.rows[1][colOf(env, 'Photos')])), String(env.rows[1] && env.rows[1][colOf(env, 'Photos')])));
+  t(label + ': the owner is emailed once, the email says photos failed and to ask the customer to text them', () => {
+    assert.strictEqual(env.sent.length, 1);
+    assert.ok(/photo/i.test(env.sent[0].body) && /fail/i.test(env.sent[0].body) && /text them/i.test(env.sent[0].body), env.sent[0].body);
+  });
+  t(label + ': the error is logged', () => assert.ok(env.logs.some((l) => /savePhotos failed/.test(l)), env.logs.join('|')));
+  t(label + ': a retry with the same id is a duplicate (no second row)', () => assert.strictEqual(post(env.api, base({ submission_id: 'roc-photofail-1' })).duplicate, true));
+}
+{
+  const env = makeEnv({ driveThrows: true });
+  const r = post(env.api, base({ photos: [] }));
+  t('no photos sent: Drive being down changes nothing, row says "No photos", no failure wording', () => {
+    assert.strictEqual(r.ok, true); assert.strictEqual(env.rows[1][colOf(env, 'Photos')], 'No photos'); assert.ok(!/fail/i.test(env.sent[0].body));
   });
 }
 
