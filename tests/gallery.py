@@ -2,6 +2,8 @@
 Run: python3 -I tests/gallery.py  (serves the repo on a local port; nothing leaves the machine)"""
 import asyncio, os, sys, threading, http.server, functools
 from playwright.async_api import async_playwright
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from chrome import chrome_path
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ok = fail = 0
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -15,7 +17,7 @@ async def main():
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f'http://127.0.0.1:{srv.server_address[1]}/'
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--proxy-server=127.0.0.1:9', '--proxy-bypass-list=127.0.0.1'])
+        b = await p.chromium.launch(executable_path=chrome_path(), args=['--proxy-server=127.0.0.1:9', '--proxy-bypass-list=127.0.0.1'])
         for w in (1280, 390):
             pg = await b.new_page(viewport={'width': w, 'height': 900})
             errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))

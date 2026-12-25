@@ -2,6 +2,8 @@
 Run: python3 -I tests/hours.py"""
 import asyncio, os, sys, threading, http.server, functools
 from playwright.async_api import async_playwright
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from chrome import chrome_path
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -24,7 +26,7 @@ async def main():
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     ok = fail = 0
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--proxy-server=127.0.0.1:9', '--proxy-bypass-list=127.0.0.1'])
+        b = await p.chromium.launch(executable_path=chrome_path(), args=['--proxy-server=127.0.0.1:9', '--proxy-bypass-list=127.0.0.1'])
         pg = await b.new_page(timezone_id='America/Los_Angeles')  # visitor in another zone: answer must still be shop time
         await pg.goto(f'http://127.0.0.1:{srv.server_address[1]}/')
         for iso, want_open, want in CASES:
