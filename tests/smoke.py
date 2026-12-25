@@ -15,10 +15,12 @@ import threading
 from functools import partial
 
 from playwright.async_api import async_playwright
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from chrome import chrome_path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHOTS = os.path.join(os.path.dirname(ROOT), 'roc-site-shots')
-CHROME = '/usr/bin/google-chrome'
+CHROME = chrome_path()  # None = Playwright's own Chromium
 SAMPLE = '/home/claude/roc/img/wolf.jpg'
 if not os.path.exists(SAMPLE):
     SAMPLE = os.path.join(ROOT, 'img', 'work', 'roc-lettering.jpg')
