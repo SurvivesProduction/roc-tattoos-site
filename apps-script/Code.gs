@@ -88,7 +88,7 @@ function doPost(e) {
         line(p.size, 200),
         line(p.budget, 200),
         multi(p.idea, 4000),
-        saved.folderUrl ? (saved.failed ? saved.folderUrl + ' (' + saved.files.length + ' of ' + saved.attempted + ' photos saved)' : saved.folderUrl) : (saved.failed ? 'Photo save FAILED' : 'No photos'),
+        (saved.folderUrl && !(saved.failed && !saved.files.length)) ? (saved.failed ? saved.folderUrl + ' (' + saved.files.length + ' of ' + saved.attempted + ' photos saved)' : saved.folderUrl) : (saved.failed ? 'Photo save FAILED' : 'No photos'),
         line(p.page_url, 200),
         id
       ];
