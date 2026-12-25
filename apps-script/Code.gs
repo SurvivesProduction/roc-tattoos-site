@@ -64,7 +64,14 @@ function doPost(e) {
         console.error('daily request cap reached (' + MAX_REQUESTS_PER_DAY + '): refused ' + id);
         return json({ ok: false, error: 'busy' });
       }
-      var saved = savePhotos(p.photos, name, MAX_PHOTO_BYTES_PER_DAY - day.photoBytes);
+      var saved;
+      try {
+        saved = savePhotos(p.photos, name, MAX_PHOTO_BYTES_PER_DAY - day.photoBytes);
+      } catch (photoErr) {
+        // Drive quota / permission / service error: keep the lead, tell the owner the photos did not save.
+        console.error('savePhotos failed for ' + id + ': ' + (photoErr && photoErr.stack || photoErr));
+        saved = { folderUrl: '', files: [], blobs: [], bytes: 0, skipped: 0, failed: true };
+      }
       try { writeDay(day.key, day.requests + 1, day.photoBytes + saved.bytes); } catch (capErr) { console.error('cap counter write failed, request kept: ' + capErr); }
       // Clean values: used as-is in the email; the formula guard is added only for the sheet cells.
       var values = [
@@ -80,7 +87,7 @@ function doPost(e) {
         line(p.size, 200),
         line(p.budget, 200),
         multi(p.idea, 4000),
-        saved.folderUrl || 'No photos',
+        saved.folderUrl || (saved.failed ? 'Photo save FAILED' : 'No photos'),
         line(p.page_url, 200),
         id
       ];
@@ -263,6 +270,10 @@ function notify(values, saved, sheet) {
     var note = attach ? saved.files.length + ' reference photo(s) attached.' : saved.files.length + ' reference photo(s) — too large to attach, open the folder:';
     lines.push('', note, 'Photos folder: ' + saved.folderUrl);
     html.push('<p>' + esc(note) + ' <a href="' + esc(saved.folderUrl) + '">Open photos folder</a></p>');
+  } else if (saved.failed) {
+    var fail = 'Reference photos FAILED to save (Drive error). Ask the customer to text them.';
+    lines.push('', fail);
+    html.push('<p><b>' + esc(fail) + '</b></p>');
   } else {
     lines.push('', 'No reference photos.');
   }
